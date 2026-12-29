@@ -88,27 +88,29 @@ export default function TreeControlDock({
       : 'border-b border-transparent text-[#9d9488] hover:text-[#e7e0d4]';
 
   return (
-    <div className="fixed inset-x-0 bottom-0 z-20 border-t border-[#ebe4d6]/12 bg-[#131110]/92 pb-[env(safe-area-inset-bottom)]">
-      <div className="mx-auto max-w-7xl px-4 sm:px-8">
+    <div className="fixed inset-x-0 bottom-0 z-20 border-t border-[#ebe4d6]/12 bg-[#131110]/94 pb-[env(safe-area-inset-bottom)]">
+      <div className="mx-auto max-w-7xl px-3 sm:px-8">
         {isCollapsed ? (
-          <div className="flex h-10 items-center justify-between text-xs text-[#9d9488]">
-            <span className="truncate font-serif italic text-sm text-[#c7beb0]">
-              Fotoğraflara tıklayıp çerçevesiyle büyütün
+          <div className="flex h-11 items-center justify-between gap-3 text-xs text-[#9d9488]">
+            <span className="truncate font-serif text-sm italic text-[#c7beb0]">
+              <span className="hidden sm:inline">Fotoğraflara tıklayıp çerçevesiyle büyütün</span>
+              <span className="sm:hidden">Fotoğrafa dokunup büyütün</span>
             </span>
             <button
               type="button"
               onClick={onToggleCollapsed}
-              className="shrink-0 whitespace-nowrap border-b border-transparent py-0.5 text-xs font-medium text-[#e7e0d4] transition-colors hover:border-[#f3eee4]"
+              className="shrink-0 whitespace-nowrap rounded-[2px] border border-[#ebe4d6]/18 px-2.5 py-1 text-xs font-medium text-[#e7e0d4] transition-colors hover:border-[#f3eee4]"
               aria-label="Sahne ayarlarını göster"
             >
-              Sahne Ayarları
+              <span className="hidden sm:inline">Sahne Ayarları</span>
+              <span className="sm:hidden">Ayarlar</span>
             </button>
           </div>
         ) : (
-          <div className="flex flex-wrap items-center justify-between gap-x-5 gap-y-2 py-2.5 text-xs">
-            <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+          <div className="flex items-center justify-between gap-x-5 gap-y-2 overflow-x-auto py-2.5 text-xs md:flex-wrap md:overflow-visible">
+            <div className="flex shrink-0 items-center gap-x-5 gap-y-2 md:flex-wrap">
               {/* Light Theme */}
-              <div className="flex items-center gap-2">
+              <div className="flex shrink-0 items-center gap-2">
                 <span className="text-[#726a60]">Işık</span>
                 <div className="flex items-center gap-2.5">
                   {LIGHT_LABELS.map((item) => (

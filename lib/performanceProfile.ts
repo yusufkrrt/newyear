@@ -74,16 +74,16 @@ export function getSceneQualityConfig(
   if (tier === 'medium') {
     return {
       tier: 'medium',
-      maxPixelRatio: 1.25,
+      maxPixelRatio: 1.15,
       antialias: true,
-      enableShadows: true,
+      enableShadows: false,
       shadowMapSize: 512,
       enableEnvironmentIbl: true,
-      maxSnowflakes: 460,
-      backgroundTreeCount: 22,
-      starfieldCount: 200,
+      maxSnowflakes: 360,
+      backgroundTreeCount: 18,
+      starfieldCount: 170,
       fairyLightHalos: true,
-      radialSegments: 20,
+      radialSegments: 18,
       enableDamping: true,
       allowAutoRotate: !prefersReducedMotion,
     };
@@ -115,8 +115,8 @@ export function shouldStepDownFrameTime(frameMs: number): boolean {
 
 /**
  * Computes responsive camera position & vertical FOV so the entire 3D tree,
- * golden star topper, and grounded gift boxes stay framed on portrait phones,
- * tablets, and widescreen desktops alike.
+ * golden star topper, and grounded gift boxes appear grand and prominent
+ * right away without requiring manual zoom on phones, tablets, or desktops.
  */
 export function computeResponsiveOverviewCamera(aspect: number): {
   fov: number;
@@ -126,28 +126,28 @@ export function computeResponsiveOverviewCamera(aspect: number): {
   const safeAspect = Number.isFinite(aspect) && aspect > 0.2 ? aspect : 1.5;
 
   if (safeAspect < 0.72) {
-    // Portrait phone (e.g. 390x844 -> aspect ~0.46)
+    // Portrait phone (e.g. 390x844 -> aspect ~0.46): commanding tree framed cleanly below compact top header
     return {
-      fov: 48,
-      pos: [0, 3.05, 13.8],
-      target: [0, 2.52, 0],
+      fov: 44,
+      pos: [0, 3.15, 12.1],
+      target: [0, 3.02, 0],
     };
   }
 
   if (safeAspect < 1.15) {
     // Tablet / square viewport
     return {
-      fov: 44,
-      pos: [0, 3.1, 12.6],
-      target: [0, 2.48, 0],
+      fov: 41,
+      pos: [0, 3.06, 11.15],
+      target: [0, 2.86, 0],
     };
   }
 
-  // Widescreen desktop
+  // Widescreen desktop: grand tree with full star & grounded gifts cleanly inside safe frame
   return {
-    fov: 40,
-    pos: [0, 3.12, 11.75],
-    target: [0, 2.42, 0],
+    fov: 38,
+    pos: [0, 3.04, 10.7],
+    target: [0, 2.86, 0],
   };
 }
 

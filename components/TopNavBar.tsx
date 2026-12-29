@@ -58,27 +58,27 @@ export default function TopNavBar({
     : 'bg-[#f0eae0] text-[#141210] hover:bg-[#ffffff]';
 
   return (
-    <header className={`fixed inset-x-0 top-0 z-30 h-14 px-4 transition-colors duration-200 sm:px-8 ${headerClass}`}>
-      <div className="mx-auto flex h-full max-w-7xl items-center justify-between gap-4">
+    <header className={`fixed inset-x-0 top-0 z-30 h-14 px-3 transition-colors duration-200 sm:px-8 ${headerClass}`}>
+      <div className="mx-auto flex h-full max-w-7xl items-center justify-between gap-2 sm:gap-4">
         {/* Zone 1: Pure editorial serif wordmark — zero icon boxes */}
         <button
           type="button"
           onClick={onGoToOwnTree}
-          className="shrink-0 whitespace-nowrap font-serif text-xl font-medium tracking-tight transition-opacity hover:opacity-80 sm:text-2xl"
+          className="shrink-0 whitespace-nowrap font-serif text-lg font-medium tracking-tight transition-opacity hover:opacity-80 sm:text-2xl"
           aria-label="Anı Çamı ana görünüm"
         >
           Anı Çamı
         </button>
 
         {/* Zone 2: Clean text-only navigation links */}
-        <nav aria-label="Ana gezinme" className="flex min-w-0 items-center gap-3 sm:gap-6">
+        <nav aria-label="Ana gezinme" className="flex min-w-0 items-center gap-2.5 sm:gap-6">
           {inWorkspace && (
             <>
               <button
                 type="button"
                 onClick={() => onChangeViewMode('tree')}
                 aria-pressed={viewMode === 'tree'}
-                className={`whitespace-nowrap py-1 text-xs font-medium transition-colors sm:text-[13px] ${linkClass(
+                className={`whitespace-nowrap py-1.5 text-xs font-medium transition-colors sm:py-1 sm:text-[13px] ${linkClass(
                   viewMode === 'tree' && activePanel === 'tree',
                 )}`}
               >

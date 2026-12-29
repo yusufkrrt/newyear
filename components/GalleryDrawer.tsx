@@ -145,12 +145,12 @@ export default function GalleryDrawer({
                   }}
                   className="group text-left focus:outline-none"
                 >
-                  <div className="relative aspect-square w-full overflow-hidden border border-[#ebe4d6]/12 bg-[#12100f]">
+                  <div className="relative flex aspect-square w-full items-center justify-center overflow-hidden border border-[#ebe4d6]/12 bg-[#100e0d] p-1">
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img
                       src={orn.imageDataUrl}
                       alt={orn.caption || 'Ağaç süsü'}
-                      className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+                      className="max-h-full max-w-full object-contain transition-transform duration-300 group-hover:scale-[1.03]"
                     />
                   </div>
                   <div className="mt-2 flex items-baseline justify-between gap-2">

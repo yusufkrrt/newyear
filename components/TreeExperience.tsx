@@ -759,17 +759,22 @@ export default function TreeExperience() {
 
       {/* Workspace quiet top-left unboxed editorial title (3D Tree mode only) */}
       {isWorkspaceOpen && viewMode === 'tree' && (
-        <div className="pointer-events-none fixed left-4 top-20 z-20 max-w-xs sm:left-8">
-          <h1 className="font-serif text-2xl font-normal tracking-tight text-[#f5f0e7] sm:text-3xl">
+        <div className="pointer-events-none fixed left-3.5 top-16 z-20 max-w-[160px] sm:left-8 sm:top-20 sm:max-w-xs">
+          <h1 className="font-serif text-xl font-normal leading-tight tracking-tight text-[#f5f0e7] sm:text-3xl">
             {activeProfile.treeName}
           </h1>
-          <p className="mt-0.5 text-xs text-[#a89f92]">
+          <p className="mt-0.5 hidden text-xs text-[#a89f92] sm:block">
             {isViewingSharedTree && sharedView
               ? `${sharedView.ownerName} · ${sharedView.groupName} (Salt okunur)`
               : guestPreview
                 ? 'Önizleme modu · Fotoğraflara tıklayıp çerçevesiyle inceleyin'
                 : 'Yalnızca size ve onaylı grup davetlilerinize görünür'}
           </p>
+          {isViewingSharedTree && sharedView && (
+            <p className="mt-0.5 text-[11px] leading-snug text-[#a89f92] sm:hidden">
+              {sharedView.ownerName} · Salt okunur
+            </p>
+          )}
         </div>
       )}
 

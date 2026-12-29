@@ -32,10 +32,10 @@ test('slotToWorldPosition places ornaments outside canopy facing outward', () =>
 });
 
 test('computeOrnamentScale shrinks smoothly as ornament count grows', () => {
-  assert.equal(computeOrnamentScale(4), 1.0);
-  assert.ok(computeOrnamentScale(24) < 1.0 && computeOrnamentScale(24) >= 0.8);
+  assert.equal(computeOrnamentScale(4), 0.72);
+  assert.ok(computeOrnamentScale(24) < 0.72 && computeOrnamentScale(24) >= 0.61);
   assert.ok(computeOrnamentScale(60) < computeOrnamentScale(24));
-  assert.ok(computeOrnamentScale(60) >= 0.6);
+  assert.ok(computeOrnamentScale(60) >= 0.48);
 });
 
 test('findNextAvailableSlot avoids collisions across all 60 placed ornaments', () => {

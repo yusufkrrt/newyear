@@ -86,23 +86,23 @@ function buildInterleavedSlotTable(): TreeSlot[] {
 const INTERLEAVED_SLOTS = buildInterleavedSlotTable();
 
 /**
- * Dynamically scales ornament frame size as photo count grows,
- * keeping small collections bold & showcase-sized while letting up to 60 photos
- * hang cleanly across the tree without overlapping.
+ * Dynamically scales ornament frame size as photo count grows:
+ * refined, smaller heirloom proportions against the grand tree (0.72 for small collections),
+ * tapering smoothly down to 0.50 so up to 60 photos hang cleanly without overlapping.
  */
 export function computeOrnamentScale(totalOrnaments: number): number {
   const count = Math.max(1, totalOrnaments);
-  if (count <= 10) return 1.0;
+  if (count <= 10) return 0.72;
   if (count <= 24) {
     const t = (count - 10) / 14;
-    return Number((1.0 - t * 0.16).toFixed(3)); // 1.00 -> 0.84
+    return Number((0.72 - t * 0.09).toFixed(3)); // 0.72 -> 0.63
   }
   if (count <= 42) {
     const t = (count - 24) / 18;
-    return Number((0.84 - t * 0.12).toFixed(3)); // 0.84 -> 0.72
+    return Number((0.63 - t * 0.07).toFixed(3)); // 0.63 -> 0.56
   }
   const t = Math.min(1, (count - 42) / 18);
-  return Number((0.72 - t * 0.1).toFixed(3)); // 0.72 -> 0.62
+  return Number((0.56 - t * 0.06).toFixed(3)); // 0.56 -> 0.50
 }
 
 export function canopyRadiusAt(heightRatio: number): number {

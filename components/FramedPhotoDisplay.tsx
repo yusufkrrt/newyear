@@ -8,8 +8,9 @@ interface FramedPhotoDisplayProps {
   caption?: string;
   frameStyle: FrameStyle;
   showHanger?: boolean;
-  size?: 'sm' | 'md' | 'lg';
+  size?: 'sm' | 'md' | 'lg' | 'xl';
   alt?: string;
+  topRightAction?: React.ReactNode;
 }
 
 const FRAME_METADATA: Record<
@@ -79,6 +80,7 @@ export default function FramedPhotoDisplay({
   showHanger = false,
   size = 'lg',
   alt = 'Çerçeveli yılbaşı anısı',
+  topRightAction,
 }: FramedPhotoDisplayProps) {
   const meta = FRAME_METADATA[frameStyle];
 
@@ -91,9 +93,13 @@ export default function FramedPhotoDisplay({
         ? meta.isPolaroid
           ? 'p-2.5 pb-7'
           : 'p-2'
-        : meta.isPolaroid
-          ? 'p-3.5 pb-11'
-          : 'p-3';
+        : size === 'xl'
+          ? meta.isPolaroid
+            ? 'p-3.5 pb-11 sm:p-4 sm:pb-12'
+            : 'p-2.5 sm:p-3.5'
+          : meta.isPolaroid
+            ? 'p-3 pb-10'
+            : 'p-2.5';
 
   const matPadding = meta.isPolaroid
     ? ''
@@ -101,22 +107,39 @@ export default function FramedPhotoDisplay({
       ? 'p-1'
       : size === 'md'
         ? 'p-1.5'
-        : 'p-2.5';
+        : size === 'xl'
+          ? 'p-2 sm:p-3'
+          : 'p-2';
 
-  const maxWidthClass =
-    size === 'sm' ? 'max-w-[164px]' : size === 'md' ? 'max-w-[270px]' : 'max-w-[330px]';
+  const maxContainerClass =
+    size === 'sm'
+      ? 'max-w-[164px]'
+      : size === 'md'
+        ? 'max-w-[280px]'
+        : size === 'xl'
+          ? 'max-w-[min(92vw,580px)]'
+          : 'max-w-[330px]';
+
+  const imgBoundsClass =
+    size === 'sm'
+      ? 'max-h-[140px]'
+      : size === 'md'
+        ? 'max-h-[260px]'
+        : size === 'xl'
+          ? 'max-h-[68dvh]'
+          : 'max-h-[300px]';
 
   return (
-    <div className={`mx-auto flex w-full flex-col items-center ${maxWidthClass}`}>
+    <div className={`mx-auto flex w-fit flex-col items-center ${maxContainerClass}`}>
       {showHanger && (
         <div className="flex flex-col items-center" aria-hidden="true">
-          <div className={`h-5 w-[1.5px] ${meta.ribbonClass} opacity-85`} />
+          <div className={`h-4 w-[1.5px] ${meta.ribbonClass} opacity-85 sm:h-5`} />
           <div className={`-mb-1.5 h-3.5 w-3.5 rounded-full border-[1.5px] ${meta.hangerRingClass}`} />
         </div>
       )}
 
       <div
-        className={`relative w-full ${
+        className={`relative max-w-full ${
           meta.isPolaroid ? 'rounded-[1px]' : 'rounded-[2px]'
         } ${outerPadding} ${meta.outerClass}`}
       >
@@ -125,21 +148,33 @@ export default function FramedPhotoDisplay({
             meta.isPolaroid ? '' : 'rounded-[1px]'
           } ${matPadding} ${meta.matClass}`}
         >
-          <div className={`relative aspect-square w-full overflow-hidden bg-[#161412] ${meta.photoRingClass}`}>
+          <div
+            className={`relative flex items-center justify-center overflow-hidden bg-[#141210] ${meta.photoRingClass}`}
+          >
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src={imageDataUrl}
               alt={alt}
-              className="h-full w-full object-cover"
+              className={`block h-auto w-auto max-w-full object-contain ${imgBoundsClass}`}
             />
+
+            {topRightAction && (
+              <div className="absolute right-2.5 top-2.5 z-10">{topRightAction}</div>
+            )}
           </div>
         </div>
 
         {meta.isPolaroid && (
-          <div className="mt-2.5 min-h-[1.25rem] px-1 text-center">
+          <div className="mt-2.5 min-h-[1.25rem] max-w-[min(80vw,480px)] px-1 text-center">
             <p
               className={`truncate font-serif italic ${
-                size === 'lg' ? 'text-base' : size === 'md' ? 'text-sm' : 'text-[11px]'
+                size === 'xl'
+                  ? 'text-base sm:text-lg'
+                  : size === 'lg'
+                    ? 'text-base'
+                    : size === 'md'
+                      ? 'text-sm'
+                      : 'text-[11px]'
               } ${meta.plaqueTextClass}`}
             >
               {caption || 'Kış hatırası'}

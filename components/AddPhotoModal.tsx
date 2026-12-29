@@ -145,7 +145,7 @@ export default function AddPhotoModal({
                   {processing ? 'Fotoğraf hazırlanıyor...' : 'Cihazdan fotoğraf seç'}
                 </span>
                 <span className="mt-1 text-xs text-[#857c70]">
-                  JPG, PNG veya WebP · Otomatik kare kırpılır
+                  JPG, PNG veya WebP · Orijinal oran korunur, kırpılmaz
                 </span>
               </label>
             ) : (

@@ -48,22 +48,22 @@ function getCameraPresetVectors(
     };
   }
   if (preset === 'closeup') {
-    const zPull = aspect < 0.72 ? 7.8 : 6.4;
+    const zPull = aspect < 0.72 ? 6.6 : 5.4;
     return {
-      pos: new THREE.Vector3(0, 3.05, zPull),
+      pos: new THREE.Vector3(0, 3.0, zPull),
       target: new THREE.Vector3(0, 2.85, 0),
       fov: responsive.fov,
     };
   }
   if (preset === 'star') {
     return {
-      pos: new THREE.Vector3(0.3, 5.45, aspect < 0.72 ? 5.2 : 4.35),
+      pos: new THREE.Vector3(0.3, 5.45, aspect < 0.72 ? 4.8 : 4.0),
       target: new THREE.Vector3(0, 5.35, 0),
       fov: responsive.fov,
     };
   }
   return {
-    pos: new THREE.Vector3(2.85, 1.85, aspect < 0.72 ? 6.6 : 5.4),
+    pos: new THREE.Vector3(2.6, 1.75, aspect < 0.72 ? 5.9 : 4.9),
     target: new THREE.Vector3(0, 0.78, 0),
     fov: responsive.fov,
   };
@@ -253,8 +253,8 @@ export default function NewYearTreeCanvas({
     controls.enablePan = false;
     controls.enableDamping = quality.enableDamping;
     controls.dampingFactor = 0.06;
-    controls.minDistance = 3.2;
-    controls.maxDistance = 19;
+    controls.minDistance = 2.6;
+    controls.maxDistance = 17;
     controls.minPolarAngle = 0.35;
     controls.maxPolarAngle = Math.PI / 2 - 0.04;
     controls.autoRotateSpeed = 0.52;
@@ -718,7 +718,10 @@ export default function NewYearTreeCanvas({
   }, [focusedOrnamentId, ornaments]);
 
   return (
-    <div ref={containerRef} className="relative h-full w-full overflow-hidden bg-[#131110]">
+    <div
+      ref={containerRef}
+      className="relative h-full w-full touch-none select-none overflow-hidden bg-[#131110]"
+    >
       {contextLost && (
         <div className="absolute inset-0 z-20 flex items-center justify-center bg-[#131110]/94 p-6 text-center text-[#f3eee4]">
           <div className="max-w-sm border-y border-[#ebe4d6]/16 py-6">

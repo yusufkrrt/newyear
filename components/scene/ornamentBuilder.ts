@@ -193,12 +193,24 @@ export function createPhotoOrnamentMesh(
     emissiveIntensity: 0.16,
   });
 
+  const photoMesh = new THREE.Mesh(sharedPhotoGeo, photoMat);
+  photoMesh.position.set(0, 0.006, 0.031);
+  group.add(photoMesh);
+
   let disposed = false;
   let loadedTexture: THREE.Texture | null = null;
   if (ornament.imageDataUrl && typeof Image !== 'undefined') {
     const img = new Image();
     const bindDecodedImage = () => {
-      if (disposed || img.naturalWidth === 0) return;
+      if (disposed || img.naturalWidth === 0 || img.naturalHeight === 0) return;
+      const aspect = img.naturalWidth / img.naturalHeight;
+      if (aspect > 1.01) {
+        photoMesh.scale.set(1, 1 / aspect, 1);
+      } else if (aspect < 0.99) {
+        photoMesh.scale.set(aspect, 1, 1);
+      } else {
+        photoMesh.scale.set(1, 1, 1);
+      }
       const tex = new THREE.Texture(img);
       tex.colorSpace = THREE.SRGBColorSpace;
       tex.anisotropy = 2;
@@ -213,10 +225,6 @@ export function createPhotoOrnamentMesh(
       bindDecodedImage();
     }
   }
-
-  const photoMesh = new THREE.Mesh(sharedPhotoGeo, photoMat);
-  photoMesh.position.set(0, 0.006, 0.031);
-  group.add(photoMesh);
 
   // 4. Merged brass hanger (1 draw call) & merged ribbon bow (1 draw call)
   const topY = cfg.polaroidChin ? 0.34 : 0.35;
