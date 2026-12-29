@@ -25,10 +25,12 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: '20'
-          cache: 'npm'
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
 
       - name: Install dependencies
-        run: npm ci
+        run: bun install --frozen-lockfile
 
       - name: Build static export for GitHub Pages
         env:
@@ -36,9 +38,9 @@ jobs:
           NEXT_PUBLIC_BASE_PATH: '/${{ github.event.repository.name }}'
         run: |
           if [ "${{ github.event.repository.name }}" = "${{ github.repository_owner }}.github.io" ]; then
-            NEXT_PUBLIC_BASE_PATH="" npm run build
+            NEXT_PUBLIC_BASE_PATH="" bun run build
           else
-            npm run build
+            bun run build
           fi
 
       - name: Ensure .nojekyll exists
