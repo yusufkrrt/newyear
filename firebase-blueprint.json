@@ -1,0 +1,305 @@
+{
+  "entities": {
+    "UserTreeProfile": {
+      "title": "UserTreeProfile",
+      "description": "Private 3D New Year tree configuration owned exclusively by a single verified Google user, readable only by the owner or accepted group viewers.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the tree owner."
+        },
+        "treeName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "description": "User-customized display title for their 3D New Year tree."
+        },
+        "lightTheme": {
+          "type": "string",
+          "enum": ["warm-gold", "festive-multi", "aurora-frost"],
+          "description": "Selected fairy light color theme for the 3D tree."
+        },
+        "snowIntensity": {
+          "type": "string",
+          "enum": ["off", "gentle", "heavy"],
+          "description": "Selected 3D snowfall intensity."
+        },
+        "starStyle": {
+          "type": "string",
+          "enum": ["classic-gold", "crystal-ice"],
+          "description": "Selected tree topper star finish."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the tree profile was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the tree profile was last updated."
+        }
+      },
+      "required": [
+        "ownerId",
+        "treeName",
+        "lightTheme",
+        "snowIntensity",
+        "starStyle",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PhotoOrnament": {
+      "title": "PhotoOrnament",
+      "description": "A private photo ornament hung on the owner's 3D tree, readable only by the owner or accepted group viewers.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the ornament owner."
+        },
+        "caption": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 80,
+          "description": "Short memory caption for the photo ornament."
+        },
+        "imageDataUrl": {
+          "type": "string",
+          "minLength": 30,
+          "maxLength": 160000,
+          "pattern": "^data:image/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$",
+          "description": "Client-compressed ornament photo encoded as a bounded base64 data URL."
+        },
+        "frameStyle": {
+          "type": "string",
+          "enum": ["gold", "polaroid", "ruby", "frost"],
+          "description": "3D ornament frame finish."
+        },
+        "tier": {
+          "type": "number",
+          "description": "Tree canopy tier index from 0 to 4."
+        },
+        "angle": {
+          "type": "number",
+          "description": "Azimuthal angle around the tree trunk in radians (0 to 6.2832)."
+        },
+        "heightRatio": {
+          "type": "number",
+          "description": "Normalized vertical placement along the pine canopy (0.12 to 0.88)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the photo ornament was added."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the photo ornament was last modified."
+        }
+      },
+      "required": [
+        "ownerId",
+        "caption",
+        "imageDataUrl",
+        "frameStyle",
+        "tier",
+        "angle",
+        "heightRatio",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "TreeViewerGrant": {
+      "title": "TreeViewerGrant",
+      "description": "Read-only access grant created atomically only when an email-invited user accepts an invitation to the owner's group.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of the tree owner granting read-only access."
+        },
+        "viewerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of the invited user who accepted."
+        },
+        "groupId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "ID of the group through which access was granted."
+        },
+        "invitationId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "ID of the accepted group invitation authorizing this grant."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when viewer access was granted."
+        }
+      },
+      "required": ["ownerId", "viewerUid", "groupId", "invitationId", "createdAt"]
+    },
+    "TreeGroup": {
+      "title": "TreeGroup",
+      "description": "A private invitation group created by a user to share read-only viewing of their 3D New Year tree with email-invited members.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the group creator."
+        },
+        "ownerName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "description": "Display name of the group creator shown on invitations."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "description": "Name of the private group."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the group was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the group was last modified."
+        }
+      },
+      "required": ["ownerId", "ownerName", "name", "createdAt", "updatedAt"]
+    },
+    "GroupInvite": {
+      "title": "GroupInvite",
+      "description": "An email-based invitation to join a user's private group and view their 3D tree upon acceptance.",
+      "type": "object",
+      "properties": {
+        "groupId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Parent TreeGroup ID."
+        },
+        "groupName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "description": "Display name of the group."
+        },
+        "inviterUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of the user who created the group and sent the invitation."
+        },
+        "inviterName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "description": "Display name of the inviter."
+        },
+        "inviteeEmail": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 120,
+          "pattern": "^[a-z0-9._%+\\-]+@[a-z0-9.\\-]+\\.[a-z]{2,}$",
+          "description": "Lowercase email address of the invited Google user."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "accepted", "declined"],
+          "description": "Current invitation state."
+        },
+        "acceptedByUid": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 128,
+          "description": "UID of the invited user once accepted; empty string while pending or declined."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the invite was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the invite was last updated."
+        }
+      },
+      "required": [
+        "groupId",
+        "groupName",
+        "inviterUid",
+        "inviterName",
+        "inviteeEmail",
+        "status",
+        "acceptedByUid",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": {
+        "$ref": "#/entities/UserTreeProfile"
+      },
+      "description": "Private root document storing a verified Google user's 3D tree settings. Readable only by owner or accepted group viewers."
+    },
+    "/users/{userId}/ornaments/{ornamentId}": {
+      "schema": {
+        "$ref": "#/entities/PhotoOrnament"
+      },
+      "description": "Private photo ornaments hung on the owner's 3D tree. Writable only by owner; readable by owner or accepted group viewers."
+    },
+    "/users/{userId}/viewers/{viewerUid}": {
+      "schema": {
+        "$ref": "#/entities/TreeViewerGrant"
+      },
+      "description": "Explicit read-only viewer grants created atomically when an invited email accepts a group invite, revocable anytime by owner or viewer."
+    },
+    "/groups/{groupId}": {
+      "schema": {
+        "$ref": "#/entities/TreeGroup"
+      },
+      "description": "Private invitation groups owned by individual users."
+    },
+    "/groupInvites/{inviteId}": {
+      "schema": {
+        "$ref": "#/entities/GroupInvite"
+      },
+      "description": "Email-addressed group invitations visible strictly to the inviter and the verified invitee email."
+    }
+  }
+}

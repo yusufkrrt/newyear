@@ -1,0 +1,507 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 0: Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Reusable Hardened Primitives ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn()
+        && request.auth.token.email_verified == true
+        && request.auth.token.email is string;
+    }
+
+    function authEmailLower() {
+      return request.auth.token.email.lower();
+    }
+
+    function isVerifiedOwner(userId) {
+      return isVerifiedUser() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidEmail(email) {
+      return email is string
+        && email.size() >= 5
+        && email.size() <= 120
+        && email.matches('^[a-z0-9._%+\\-]+@[a-z0-9.\\-]+\\.[a-z]{2,}$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    // Pillar 1: Master Gate — verify parent tree exists and belongs to userId
+    function hasParentTreeFor(userId) {
+      return exists(/databases/$(database)/documents/users/$(userId))
+        && get(/databases/$(database)/documents/users/$(userId)).data.ownerId == userId;
+    }
+
+    // Invite-accepted read-only viewer check
+    function isAcceptedViewer(ownerId) {
+      return isVerifiedUser()
+        && exists(/databases/$(database)/documents/users/$(ownerId)/viewers/$(request.auth.uid));
+    }
+
+    // Pillar 2: Validation Blueprints (synchronized verbatim with firebase-blueprint.json)
+    function isValidUserTreeProfile(data) {
+      return data.keys().hasAll([
+          'ownerId',
+          'treeName',
+          'lightTheme',
+          'snowIntensity',
+          'starStyle',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId',
+          'treeName',
+          'lightTheme',
+          'snowIntensity',
+          'starStyle',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.ownerId is string
+        && data.ownerId == request.auth.uid
+        && isValidId(data.ownerId)
+        && data.treeName is string
+        && data.treeName.size() >= 1
+        && data.treeName.size() <= 60
+        && data.lightTheme is string
+        && data.lightTheme.size() <= 20
+        && data.lightTheme in ['warm-gold', 'festive-multi', 'aurora-frost']
+        && data.snowIntensity is string
+        && data.snowIntensity.size() <= 12
+        && data.snowIntensity in ['off', 'gentle', 'heavy']
+        && data.starStyle is string
+        && data.starStyle.size() <= 20
+        && data.starStyle in ['classic-gold', 'crystal-ice']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPhotoOrnament(data) {
+      return data.keys().hasAll([
+          'ownerId',
+          'caption',
+          'imageDataUrl',
+          'frameStyle',
+          'tier',
+          'angle',
+          'heightRatio',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId',
+          'caption',
+          'imageDataUrl',
+          'frameStyle',
+          'tier',
+          'angle',
+          'heightRatio',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.ownerId is string
+        && data.ownerId == request.auth.uid
+        && isValidId(data.ownerId)
+        && data.caption is string
+        && data.caption.size() >= 0
+        && data.caption.size() <= 80
+        && data.imageDataUrl is string
+        && data.imageDataUrl.size() >= 30
+        && data.imageDataUrl.size() <= 160000
+        && data.imageDataUrl.matches('^data:image/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$')
+        && data.frameStyle is string
+        && data.frameStyle.size() <= 16
+        && data.frameStyle in ['gold', 'polaroid', 'ruby', 'frost']
+        && data.tier is number
+        && data.tier >= 0
+        && data.tier <= 4
+        && data.angle is number
+        && data.angle >= 0
+        && data.angle <= 6.2832
+        && data.heightRatio is number
+        && data.heightRatio >= 0.12
+        && data.heightRatio <= 0.88
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTreeViewerGrant(data, userId, viewerUid) {
+      return data.keys().hasAll([
+          'ownerId',
+          'viewerUid',
+          'groupId',
+          'invitationId',
+          'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId',
+          'viewerUid',
+          'groupId',
+          'invitationId',
+          'createdAt'
+        ])
+        && data.ownerId is string
+        && data.ownerId == userId
+        && isValidId(data.ownerId)
+        && data.viewerUid is string
+        && data.viewerUid == viewerUid
+        && data.viewerUid == request.auth.uid
+        && isValidId(data.viewerUid)
+        && isValidId(data.groupId)
+        && isValidId(data.invitationId)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidTreeGroup(data) {
+      return data.keys().hasAll([
+          'ownerId',
+          'ownerName',
+          'name',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId',
+          'ownerName',
+          'name',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.ownerId is string
+        && data.ownerId == request.auth.uid
+        && isValidId(data.ownerId)
+        && data.ownerName is string
+        && data.ownerName.size() >= 1
+        && data.ownerName.size() <= 60
+        && data.name is string
+        && data.name.size() >= 1
+        && data.name.size() <= 60
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidGroupInvite(data) {
+      return data.keys().hasAll([
+          'groupId',
+          'groupName',
+          'inviterUid',
+          'inviterName',
+          'inviteeEmail',
+          'status',
+          'acceptedByUid',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'groupId',
+          'groupName',
+          'inviterUid',
+          'inviterName',
+          'inviteeEmail',
+          'status',
+          'acceptedByUid',
+          'createdAt',
+          'updatedAt'
+        ])
+        && isValidId(data.groupId)
+        && data.groupName is string
+        && data.groupName.size() >= 1
+        && data.groupName.size() <= 60
+        && isValidId(data.inviterUid)
+        && data.inviterName is string
+        && data.inviterName.size() >= 1
+        && data.inviterName.size() <= 60
+        && isValidEmail(data.inviteeEmail)
+        && data.status is string
+        && data.status.size() <= 16
+        && data.status in ['pending', 'accepted', 'declined']
+        && data.acceptedByUid is string
+        && data.acceptedByUid.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Verifies that an incoming viewer grant matches a genuine accepted invitation
+    function hasAcceptedInviteProof(ownerId, data) {
+      return exists(/databases/$(database)/documents/groupInvites/$(data.invitationId))
+        && get(/databases/$(database)/documents/groupInvites/$(data.invitationId)).data.inviterUid == ownerId
+        && get(/databases/$(database)/documents/groupInvites/$(data.invitationId)).data.inviteeEmail == authEmailLower()
+        && get(/databases/$(database)/documents/groupInvites/$(data.invitationId)).data.groupId == data.groupId
+        && getAfter(/databases/$(database)/documents/groupInvites/$(data.invitationId)).data.status == 'accepted'
+        && getAfter(/databases/$(database)/documents/groupInvites/$(data.invitationId)).data.acceptedByUid == request.auth.uid;
+    }
+
+    // --- Collection: /users/{userId} (Owner Full Access; Accepted Viewers Read-Only) ---
+    match /users/{userId} {
+      allow get: if isVerifiedUser()
+        && isValidId(userId)
+        && (resource == null || existing().ownerId == userId)
+        && (request.auth.uid == userId || isAcceptedViewer(userId));
+
+      // Strictly forbid user enumeration
+      allow list: if false;
+
+      allow create: if isVerifiedOwner(userId)
+        && isValidId(userId)
+        && isValidUserTreeProfile(incoming())
+        && incoming().ownerId == userId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedOwner(userId)
+        && isValidId(userId)
+        && isValidUserTreeProfile(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action: Update Tree Preferences
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'treeName',
+            'lightTheme',
+            'snowIntensity',
+            'starStyle',
+            'updatedAt'
+          ])
+        );
+
+      allow delete: if isVerifiedOwner(userId)
+        && isValidId(userId)
+        && existing().ownerId == request.auth.uid;
+
+      // --- Subcollection: /users/{userId}/ornaments/{ornamentId} ---
+      match /ornaments/{ornamentId} {
+        allow get: if isVerifiedUser()
+          && isValidId(userId)
+          && isValidId(ornamentId)
+          && (resource == null || existing().ownerId == userId)
+          && hasParentTreeFor(userId)
+          && (request.auth.uid == userId || isAcceptedViewer(userId));
+
+        // Pillar 8: Explicitly evaluate resource.data.ownerId + owner or accepted viewer
+        allow list: if isVerifiedUser()
+          && isValidId(userId)
+          && resource.data.ownerId == userId
+          && hasParentTreeFor(userId)
+          && (request.auth.uid == userId || isAcceptedViewer(userId));
+
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(ornamentId)
+          && isValidPhotoOrnament(incoming())
+          && incoming().ownerId == userId
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && hasParentTreeFor(userId);
+
+        allow update: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(ornamentId)
+          && isValidPhotoOrnament(incoming())
+          && incoming().ownerId == existing().ownerId
+          && incoming().imageDataUrl == existing().imageDataUrl
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && hasParentTreeFor(userId)
+          && (
+            // Action: Edit Caption / Frame Style
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'caption',
+              'frameStyle',
+              'updatedAt'
+            ])
+            ||
+            // Action: Reposition Ornament on Tree
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'tier',
+              'angle',
+              'heightRatio',
+              'updatedAt'
+            ])
+          );
+
+        allow delete: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(ornamentId)
+          && existing().ownerId == request.auth.uid
+          && hasParentTreeFor(userId);
+      }
+
+      // --- Subcollection: /users/{userId}/viewers/{viewerUid} ---
+      match /viewers/{viewerUid} {
+        allow get: if isVerifiedUser()
+          && isValidId(userId)
+          && isValidId(viewerUid)
+          && (request.auth.uid == userId || request.auth.uid == viewerUid);
+
+        allow list: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && resource.data.ownerId == request.auth.uid;
+
+        // Created ONLY by the invited user atomically with accepting a valid invitation
+        allow create: if isVerifiedUser()
+          && isValidId(userId)
+          && isValidId(viewerUid)
+          && request.auth.uid == viewerUid
+          && userId != viewerUid
+          && isValidTreeViewerGrant(incoming(), userId, viewerUid)
+          && incoming().createdAt == request.time
+          && hasParentTreeFor(userId)
+          && hasAcceptedInviteProof(userId, incoming());
+
+        // Updated ONLY by the invited user atomically with accepting another invite from same owner
+        allow update: if isVerifiedUser()
+          && isValidId(userId)
+          && isValidId(viewerUid)
+          && request.auth.uid == viewerUid
+          && isValidTreeViewerGrant(incoming(), userId, viewerUid)
+          && incoming().ownerId == existing().ownerId
+          && incoming().viewerUid == existing().viewerUid
+          && incoming().createdAt == request.time
+          && hasParentTreeFor(userId)
+          && hasAcceptedInviteProof(userId, incoming())
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'groupId',
+            'invitationId',
+            'createdAt'
+          ]);
+
+        // Either tree owner revokes access OR viewer leaves group
+        allow delete: if isVerifiedUser()
+          && isValidId(userId)
+          && isValidId(viewerUid)
+          && (request.auth.uid == userId || request.auth.uid == viewerUid);
+      }
+    }
+
+    // --- Collection: /groups/{groupId} (Private Groups Created by Users) ---
+    match /groups/{groupId} {
+      allow get: if isVerifiedUser()
+        && isValidId(groupId)
+        && (resource == null || existing().ownerId == request.auth.uid || isAcceptedViewer(existing().ownerId));
+
+      allow list: if isVerifiedUser()
+        && resource.data.ownerId == request.auth.uid;
+
+      allow create: if isVerifiedUser()
+        && isValidId(groupId)
+        && isValidTreeGroup(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(groupId)
+        && isValidTreeGroup(incoming())
+        && existing().ownerId == request.auth.uid
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action: Rename Group
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'name',
+            'updatedAt'
+          ])
+        );
+
+      allow delete: if isVerifiedUser()
+        && isValidId(groupId)
+        && existing().ownerId == request.auth.uid;
+    }
+
+    // --- Collection: /groupInvites/{inviteId} (Email-Based Invitations) ---
+    match /groupInvites/{inviteId} {
+      allow get: if isVerifiedUser()
+        && isValidId(inviteId)
+        && (
+          resource == null
+          || existing().inviterUid == request.auth.uid
+          || existing().inviteeEmail == authEmailLower()
+        );
+
+      // Pillar 8: Strictly scoped to inviter OR verified invitee email
+      allow list: if isVerifiedUser()
+        && (
+          resource.data.inviterUid == request.auth.uid
+          || resource.data.inviteeEmail == authEmailLower()
+        );
+
+      allow create: if isVerifiedUser()
+        && isValidId(inviteId)
+        && isValidGroupInvite(incoming())
+        && incoming().inviterUid == request.auth.uid
+        && incoming().inviteeEmail != authEmailLower()
+        && incoming().status == 'pending'
+        && incoming().acceptedByUid == ''
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/groups/$(incoming().groupId))
+        && get(/databases/$(database)/documents/groups/$(incoming().groupId)).data.ownerId == request.auth.uid;
+
+      // Invitee accepts or declines a pending invitation (Terminal State Locking)
+      allow update: if isVerifiedUser()
+        && isValidId(inviteId)
+        && isValidGroupInvite(incoming())
+        && existing().inviteeEmail == authEmailLower()
+        && existing().status == 'pending'
+        && incoming().groupId == existing().groupId
+        && incoming().groupName == existing().groupName
+        && incoming().inviterUid == existing().inviterUid
+        && incoming().inviterName == existing().inviterName
+        && incoming().inviteeEmail == existing().inviteeEmail
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action: Accept Invitation (atomically requires viewer grant creation)
+          (
+            incoming().status == 'accepted'
+            && incoming().acceptedByUid == request.auth.uid
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'status',
+              'acceptedByUid',
+              'updatedAt'
+            ])
+            && existsAfter(/databases/$(database)/documents/users/$(existing().inviterUid)/viewers/$(request.auth.uid))
+          )
+          ||
+          // Action: Decline Invitation
+          (
+            incoming().status == 'declined'
+            && incoming().acceptedByUid == ''
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'status',
+              'updatedAt'
+            ])
+          )
+        );
+
+      // Inviter can cancel/revoke invite, or invitee can dismiss after leaving
+      allow delete: if isVerifiedUser()
+        && isValidId(inviteId)
+        && (
+          existing().inviterUid == request.auth.uid
+          || existing().inviteeEmail == authEmailLower()
+        );
+    }
+  }
+}

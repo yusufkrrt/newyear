@@ -1,0 +1,6 @@
+{
+  "name": "Anı Çamı",
+  "description": "Kendi fotoğraflarınızla süsleyebileceğiniz, yalnızca size ve e-posta ile davet edip onaylayan grup üyelerinize özel 3D yılbaşı ağacı.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

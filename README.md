@@ -1,11 +1,25 @@
-<div align="center">
+# Anı Çamı — Kişisel 3D Yılbaşı Ağacı
 
-<img width="1200" height="475" alt="GHBanner" src="https://github.com/user-attachments/assets/0aa67016-6eaf-458a-adb2-6e31a0763ed6" />
+Kendi fotoğraflarınızı karlar altındaki etkileşimli bir 3D yılbaşı ağacına çerçeveli süslemeler olarak ekleyebileceğiniz, Google hesabı tabanlı ve gizlilik odaklı web uygulaması.
 
-  <h1>Built with AI Studio</h2>
+## Özellikler
 
-  <p>The fastest path from prompt to production with Gemini.</p>
+- **Google ile Giriş & Gizlilik**: Her kullanıcının yılbaşı ağacı ve fotoğrafları varsayılan olarak yalnızca kendisine açıktır.
+- **Özel Gruplar ve E-posta Davetleri**: Kullanıcılar özel gruplar oluşturup e-posta adresiyle davet gönderebilir. Davet edilen kişi yalnızca kendi hesabıyla daveti **kabul ettiğinde** davet edenin 3D ağacını salt okunur olarak görüntüleyebilir; erişim istendiği an tek tıkla iptal edilebilir.
+- **Etkileşimli 3D Yılbaşı Ağacı**: Çok katmanlı karlı çam ağacı, 3 farklı ışık teması, hafif/yoğun kar yağışı, tepe yıldızı seçenekleri ve 4 farklı çerçeve stili (Altın, Polaroid, Yakut, Kar Kristali).
 
-  <a href="https://aistudio.google.com/apps">Start building</a>
+## GitHub Pages ile Yayına Alma
 
-</div>
+1. Bu projeyi yeni bir GitHub deposuna aktarın (`main` dalına gönderin).
+2. Depo ayarlarından **Settings → Pages → Source** bölümünü **GitHub Actions** olarak seçin.
+3. `.github/workflows/deploy-pages.yml` iş akışı projeyi statik olarak derleyip otomatik olarak yayınlayacaktır.
+4. **Firebase Yetkili Alan Adı (Authorized Domains)**: Google ile girişin canlı sitede çalışması için Firebase Console → **Authentication → Settings → Authorized domains** listesine `<kullanici-adin>.github.io` alan adını ekleyin.
+
+## Yerel Geliştirme
+
+```bash
+npm install
+npm run dev
+```
+
+Tarayıcıda `http://localhost:3000` adresini açın.
