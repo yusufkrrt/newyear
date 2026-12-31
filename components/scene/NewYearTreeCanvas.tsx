@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { MutableRefObject, useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
@@ -31,6 +31,7 @@ interface NewYearTreeCanvasProps {
   focusedOrnamentId: string | null;
   selectedOrnamentId: string | null;
   performancePreference: PerformancePreference;
+  snapshotCaptureRef?: MutableRefObject<(() => string | null) | null>;
   onSelectOrnament: (ornamentId: string) => void;
   onWebGLUnavailable?: () => void;
 }
@@ -114,6 +115,7 @@ export default function NewYearTreeCanvas({
   focusedOrnamentId,
   selectedOrnamentId,
   performancePreference,
+  snapshotCaptureRef,
   onSelectOrnament,
   onWebGLUnavailable,
 }: NewYearTreeCanvasProps) {
@@ -122,6 +124,10 @@ export default function NewYearTreeCanvas({
 
   const onSelectRef = useRef(onSelectOrnament);
   const onUnavailableRef = useRef(onWebGLUnavailable);
+  const snapshotRefProp = useRef(snapshotCaptureRef);
+  useEffect(() => {
+    snapshotRefProp.current = snapshotCaptureRef;
+  }, [snapshotCaptureRef]);
   const propsRef = useRef({
     lightTheme,
     snowIntensity,
@@ -627,10 +633,26 @@ export default function NewYearTreeCanvas({
     };
     document.addEventListener('visibilitychange', onVisibilityChange);
 
+    const captureSnapshot = (): string | null => {
+      if (disposed) return null;
+      try {
+        renderer.render(scene, camera);
+        return renderer.domElement.toDataURL('image/png');
+      } catch {
+        return null;
+      }
+    };
+    if (snapshotRefProp.current) {
+      snapshotRefProp.current.current = captureSnapshot;
+    }
+
     tick();
 
     return () => {
       disposed = true;
+      if (snapshotRefProp.current) {
+        snapshotRefProp.current.current = null;
+      }
       cancelAnimationFrame(rafId);
       if (timeoutId) clearTimeout(timeoutId);
       document.removeEventListener('visibilitychange', onVisibilityChange);

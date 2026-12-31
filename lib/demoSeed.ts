@@ -13,37 +13,59 @@ interface DemoPhotoSpec {
   caption: string;
   frameStyle: FrameStyle;
   src: string;
+  year: number;
+  contributorName?: string;
 }
 
-const OWN_DEMO_PHOTOS: DemoPhotoSpec[] = [
+const OWN_DEMO_PHOTOS_2026: DemoPhotoSpec[] = [
   {
     caption: 'Karlı dağ kulübesi — Aralık 2026',
     frameStyle: 'polaroid',
     src: cabinImg.src,
+    year: 2026,
   },
   {
     caption: 'Pencere kenarında tarçınlı kakao',
     frameStyle: 'gold',
     src: cocoaImg.src,
+    year: 2026,
   },
   {
     caption: 'Akşam karanlığında pirinç fener',
     frameStyle: 'ruby',
     src: lanternImg.src,
+    year: 2026,
   },
   {
     caption: 'Sessiz çam ormanı yürüyüşü',
     frameStyle: 'frost',
     src: pathImg.src,
+    year: 2026,
+  },
+];
+
+const OWN_DEMO_PHOTOS_2025: DemoPhotoSpec[] = [
+  {
+    caption: 'Şömine başında yılbaşı akşamı — 2025',
+    frameStyle: 'gold',
+    src: hearthImg.src,
+    year: 2025,
+  },
+  {
+    caption: 'Geçen kıştan ilk kar yürüyüşü — 2025',
+    frameStyle: 'polaroid',
+    src: pathImg.src,
+    year: 2025,
   },
 ];
 
 const ALL_DEMO_PHOTOS: DemoPhotoSpec[] = [
-  ...OWN_DEMO_PHOTOS,
+  ...OWN_DEMO_PHOTOS_2026,
   {
     caption: 'Şömine başında yılbaşı süsleri',
     frameStyle: 'gold',
     src: hearthImg.src,
+    year: 2026,
   },
 ];
 
@@ -52,16 +74,29 @@ const FRIEND_DEMO_PHOTOS: DemoPhotoSpec[] = [
     caption: 'Şömine başında yılbaşı süsleri',
     frameStyle: 'gold',
     src: hearthImg.src,
+    year: 2026,
+    contributorName: 'Elif Yılmaz',
   },
   {
     caption: 'Uludağ sabah yürüyüşü',
     frameStyle: 'frost',
     src: pathImg.src,
+    year: 2026,
+    contributorName: 'Elif Yılmaz',
   },
   {
     caption: 'Kış akşamı mum ışığı',
     frameStyle: 'ruby',
     src: lanternImg.src,
+    year: 2026,
+    contributorName: 'Kerem Yılmaz',
+  },
+  {
+    caption: 'Geçen yılbaşı kulübe hatırası — 2025',
+    frameStyle: 'polaroid',
+    src: cabinImg.src,
+    year: 2025,
+    contributorName: 'Elif Yılmaz',
   },
 ];
 
@@ -73,22 +108,43 @@ const CURATED_FRONT_SLOTS = [
 ];
 
 export function buildGuestPreviewOrnaments(count?: number): PhotoOrnament[] {
-  const targetCount = count && count > 4 ? Math.min(60, Math.floor(count)) : OWN_DEMO_PHOTOS.length;
-  if (targetCount === OWN_DEMO_PHOTOS.length) {
-    return OWN_DEMO_PHOTOS.map((photo, idx) => {
+  const targetCount = count && count > 4 ? Math.min(60, Math.floor(count)) : OWN_DEMO_PHOTOS_2026.length;
+  if (targetCount === OWN_DEMO_PHOTOS_2026.length) {
+    const list2026: PhotoOrnament[] = OWN_DEMO_PHOTOS_2026.map((photo, idx) => {
       const slot = CURATED_FRONT_SLOTS[idx] ?? computeSpiralSlot(idx);
       return {
         id: `preview_${idx + 1}`,
         ownerId: 'guest_preview',
+        contributorUid: 'guest_preview',
+        year: photo.year,
         caption: photo.caption,
         imageDataUrl: photo.src,
         frameStyle: photo.frameStyle,
         tier: slot.tier,
         angle: slot.angle,
         heightRatio: slot.heightRatio,
-        createdAtMs: Date.now() - (OWN_DEMO_PHOTOS.length - idx) * 60_000,
+        createdAtMs: Date.UTC(2026, 11, 20, 18, idx * 5),
       };
     });
+
+    const list2025: PhotoOrnament[] = OWN_DEMO_PHOTOS_2025.map((photo, idx) => {
+      const slot = CURATED_FRONT_SLOTS[idx] ?? computeSpiralSlot(idx);
+      return {
+        id: `preview_2025_${idx + 1}`,
+        ownerId: 'guest_preview',
+        contributorUid: 'guest_preview',
+        year: photo.year,
+        caption: photo.caption,
+        imageDataUrl: photo.src,
+        frameStyle: photo.frameStyle,
+        tier: slot.tier,
+        angle: slot.angle,
+        heightRatio: slot.heightRatio,
+        createdAtMs: Date.UTC(2025, 11, 28, 20, idx * 10),
+      };
+    });
+
+    return [...list2026, ...list2025];
   }
 
   const placedSlots: TreeSlot[] = [];
@@ -100,6 +156,8 @@ export function buildGuestPreviewOrnaments(count?: number): PhotoOrnament[] {
     list.push({
       id: `preview_${i + 1}`,
       ownerId: 'guest_preview',
+      contributorUid: 'guest_preview',
+      year: 2026,
       caption: `${photo.caption} (${i + 1})`,
       imageDataUrl: photo.src,
       frameStyle: photo.frameStyle,
@@ -117,24 +175,27 @@ export function buildPreviewFriendTree(): {
   ornaments: PhotoOrnament[];
 } {
   const ornaments: PhotoOrnament[] = FRIEND_DEMO_PHOTOS.map((photo, idx) => {
-    const slot = CURATED_FRONT_SLOTS[idx] ?? computeSpiralSlot(idx * 3);
+    const slot = CURATED_FRONT_SLOTS[idx % CURATED_FRONT_SLOTS.length] ?? computeSpiralSlot(idx * 3);
     return {
       id: `friend_orn_${idx + 1}`,
       ownerId: 'demo_elif_uid',
+      contributorUid: idx === 2 ? 'demo_kerem_uid' : 'demo_elif_uid',
+      contributorName: photo.contributorName,
+      year: photo.year,
       caption: photo.caption,
       imageDataUrl: photo.src,
       frameStyle: photo.frameStyle,
       tier: slot.tier,
       angle: slot.angle,
       heightRatio: slot.heightRatio,
-      createdAtMs: Date.now() - (FRIEND_DEMO_PHOTOS.length - idx) * 60_000,
+      createdAtMs: Date.UTC(photo.year, 11, 22, 19, idx * 10),
     };
   });
 
   return {
     profile: {
       ownerId: 'demo_elif_uid',
-      treeName: 'Elif Yılmaz — Kış Arşivi',
+      treeName: 'Elif Yılmaz — Aile Ağacı',
       lightTheme: 'aurora-frost',
       snowIntensity: 'gentle',
       starStyle: 'crystal-ice',
@@ -155,6 +216,7 @@ export function buildGuestPreviewGroupsAndInvites(): {
         ownerId: 'guest_preview',
         ownerName: 'Misafir Kullanıcı',
         name: 'Yakın Arkadaşlarım',
+        allowContributions: true,
         createdAtMs: Date.now() - 3600_000,
       },
     ],
@@ -166,6 +228,7 @@ export function buildGuestPreviewGroupsAndInvites(): {
         inviterUid: 'guest_preview',
         inviterName: 'Misafir Kullanıcı',
         inviteeEmail: 'deniz.kaya@gmail.com',
+        allowContributions: true,
         status: 'pending',
         acceptedByUid: '',
         createdAtMs: Date.now() - 1800_000,
@@ -179,6 +242,7 @@ export function buildGuestPreviewGroupsAndInvites(): {
         inviterUid: 'demo_elif_uid',
         inviterName: 'Elif Yılmaz',
         inviteeEmail: 'misafir@ornek.com',
+        allowContributions: true,
         status: 'pending',
         acceptedByUid: '',
         createdAtMs: Date.now() - 900_000,

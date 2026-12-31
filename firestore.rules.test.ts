@@ -20,7 +20,7 @@ test('Dirty Dozen #1 & #2: forbids user enumeration and restricts tree reads to 
   assert.match(rulesText, /\(request\.auth\.uid == userId \|\| isAcceptedViewer\(userId\)\)/);
 });
 
-test('Dirty Dozen #3 & #4: viewer grant requires atomic getAfter accepted invite matching verified email', () => {
+test('Dirty Dozen #3 & #4: viewer grant requires atomic getAfter accepted invite and prevents canContribute self-escalation', () => {
   assert.match(
     rulesText,
     /getAfter\(\/databases\/\$\(database\)\/documents\/groupInvites\/\$\(data\.invitationId\)\)\.data\.status == 'accepted'/,
@@ -29,16 +29,21 @@ test('Dirty Dozen #3 & #4: viewer grant requires atomic getAfter accepted invite
     rulesText,
     /existsAfter\(\/databases\/\$\(database\)\/documents\/users\/\$\(existing\(\)\.inviterUid\)\/viewers\/\$\(request\.auth\.uid\)\)/,
   );
+  assert.match(
+    rulesText,
+    /get\(\/databases\/\$\(database\)\/documents\/groups\/\$\(data\.groupId\)\)\.data\.allowContributions == true/,
+  );
 });
 
-test('Dirty Dozen #5: ornament create/update/delete strictly require isVerifiedOwner(userId)', () => {
+test('Dirty Dozen #5: ornament create/update/delete enforce owner or verified collaborative contributor identity', () => {
   const ornamentsBlock = rulesText.slice(
     rulesText.indexOf('match /ornaments/{ornamentId}'),
     rulesText.indexOf('match /viewers/{viewerUid}'),
   );
-  assert.match(ornamentsBlock, /allow create:\s*if isVerifiedOwner\(userId\)/);
-  assert.match(ornamentsBlock, /allow update:\s*if isVerifiedOwner\(userId\)/);
-  assert.match(ornamentsBlock, /allow delete:\s*if isVerifiedOwner\(userId\)/);
+  assert.match(ornamentsBlock, /isValidPhotoOrnament\(incoming\(\), userId\)/);
+  assert.match(ornamentsBlock, /isAcceptedContributor\(userId\)/);
+  assert.match(ornamentsBlock, /incoming\(\)\.contributorUid == request\.auth\.uid/);
+  assert.match(ornamentsBlock, /existing\(\)\.contributorUid == request\.auth\.uid/);
 });
 
 test('Dirty Dozen #6, #7, #8: invites require verified email, scoped list query, and group ownership Master Gate', () => {
@@ -53,10 +58,11 @@ test('Dirty Dozen #6, #7, #8: invites require verified email, scoped list query,
   );
 });
 
-test('Dirty Dozen #9, #10, #11, #12: terminal invite locking, blueprint maxLength sync, and server timestamps', () => {
+test('Dirty Dozen #9, #10, #11, #12: terminal invite locking, blueprint maxLength sync, year bounds, and server timestamps', () => {
   assert.match(rulesText, /existing\(\)\.status == 'pending'/);
   assert.match(rulesText, /incoming\(\)\.createdAt == request\.time/);
   assert.match(rulesText, /incoming\(\)\.updatedAt == request\.time/);
+  assert.match(rulesText, /data\.year >= 2020 && data\.year <= 2100/);
   assert.ok(
     rulesText.includes(`data.name.size() <= ${blueprint.entities.TreeGroup.properties.name.maxLength}`),
   );

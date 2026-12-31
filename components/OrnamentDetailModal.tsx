@@ -1,16 +1,20 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
-import { ArrowLeft, Loader2, Pencil, X } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { ArrowLeft, ChevronLeft, ChevronRight, Loader2, Mail, Pencil, X } from 'lucide-react';
+import { getAdjacentOrnamentId } from '@/lib/archiveHelpers';
 import { BLUEPRINT_LIMITS, FrameStyle, PhotoOrnament } from '@/lib/ornamentValidation';
 import FramedPhotoDisplay, { getFrameStyleLabel } from './FramedPhotoDisplay';
 
 interface OrnamentDetailModalProps {
   ornament: PhotoOrnament | null;
-  readOnly: boolean;
-  showMoveBranch?: boolean;
+  ornaments: PhotoOrnament[];
+  canEdit: boolean;
+  canReposition?: boolean;
   ownerDisplayName?: string;
   onClose: () => void;
+  onNavigate?: (ornamentId: string) => void;
+  onOpenPostcard?: (ornament: PhotoOrnament) => void;
   onUpdate: (ornamentId: string, details: { caption: string; frameStyle: FrameStyle }) => Promise<void>;
   onReposition: (ornamentId: string) => Promise<void>;
   onDelete: (ornamentId: string) => Promise<void>;
@@ -30,10 +34,13 @@ export default function OrnamentDetailModal(props: OrnamentDetailModalProps) {
 
 function OrnamentDetailContent({
   ornament,
-  readOnly,
-  showMoveBranch = true,
+  ornaments,
+  canEdit,
+  canReposition = true,
   ownerDisplayName,
   onClose,
+  onNavigate,
+  onOpenPostcard,
   onUpdate,
   onReposition,
   onDelete,
@@ -45,6 +52,23 @@ function OrnamentDetailContent({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const touchStartRef = useRef<{ x: number; y: number } | null>(null);
+
+  const currentIndex = ornaments.findIndex((item) => item.id === ornament.id);
+  const hasMultiple = ornaments.length > 1 && Boolean(onNavigate);
+
+  const goPrev = () => {
+    if (!onNavigate) return;
+    const prevId = getAdjacentOrnamentId(ornaments, ornament.id, -1);
+    if (prevId) onNavigate(prevId);
+  };
+
+  const goNext = () => {
+    if (!onNavigate) return;
+    const nextId = getAdjacentOrnamentId(ornaments, ornament.id, 1);
+    if (nextId) onNavigate(nextId);
+  };
+
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
@@ -54,11 +78,45 @@ function OrnamentDetailContent({
         } else {
           onClose();
         }
+        return;
+      }
+      if (!isEditing && hasMultiple && onNavigate) {
+        if (e.key === 'ArrowLeft') {
+          e.preventDefault();
+          const prevId = getAdjacentOrnamentId(ornaments, ornament.id, -1);
+          if (prevId) onNavigate(prevId);
+        } else if (e.key === 'ArrowRight') {
+          e.preventDefault();
+          const nextId = getAdjacentOrnamentId(ornaments, ornament.id, 1);
+          if (nextId) onNavigate(nextId);
+        }
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [isEditing, onClose]);
+  }, [isEditing, hasMultiple, onNavigate, ornaments, ornament.id, onClose]);
+
+  const handleTouchStart = (e: React.TouchEvent) => {
+    if (isEditing || !hasMultiple || e.touches.length !== 1) return;
+    const t = e.touches[0];
+    touchStartRef.current = { x: t.clientX, y: t.clientY };
+  };
+
+  const handleTouchEnd = (e: React.TouchEvent) => {
+    if (!touchStartRef.current || isEditing || !hasMultiple || e.changedTouches.length !== 1) return;
+    const start = touchStartRef.current;
+    touchStartRef.current = null;
+    const t = e.changedTouches[0];
+    const dx = t.clientX - start.x;
+    const dy = t.clientY - start.y;
+    if (Math.abs(dx) >= 44 && Math.abs(dx) > Math.abs(dy) * 1.15) {
+      if (dx < 0) {
+        goNext();
+      } else {
+        goPrev();
+      }
+    }
+  };
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -99,14 +157,16 @@ function OrnamentDetailContent({
     }
   };
 
-  // 1. Default Enlarged Photo Lightbox View (click photo -> enlarges cleanly with top-right Edit button)
-  if (!isEditing || readOnly) {
+  // 1. Default Enlarged Photo Lightbox View (click photo -> enlarges cleanly with swipe/arrow nav + top-right Edit button)
+  if (!isEditing || !canEdit) {
     return (
       <div
         className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-[#0b0a09]/92 p-4 sm:p-8"
         role="dialog"
         aria-modal="true"
         aria-label={caption || 'Büyütülmüş fotoğraf önizlemesi'}
+        onTouchStart={handleTouchStart}
+        onTouchEnd={handleTouchEnd}
         onClick={(e) => {
           if (e.target === e.currentTarget) onClose();
         }}
@@ -121,7 +181,35 @@ function OrnamentDetailContent({
           <X className="h-5 w-5" />
         </button>
 
-        <div className="flex max-h-[92dvh] w-full max-w-3xl flex-col items-center justify-center">
+        {/* Left / Right navigation arrows for desktop & tap on mobile */}
+        {hasMultiple && (
+          <>
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                goPrev();
+              }}
+              className="fixed left-2.5 top-1/2 z-50 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-[2px] border border-[#ebe4d6]/18 bg-[#171513]/85 text-[#e5ddd0] transition-colors hover:border-[#ebe4d6]/55 hover:text-[#ffffff] sm:left-6 sm:h-11 sm:w-11"
+              aria-label="Önceki fotoğraf"
+            >
+              <ChevronLeft className="h-5 w-5" />
+            </button>
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                goNext();
+              }}
+              className="fixed right-2.5 top-1/2 z-50 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-[2px] border border-[#ebe4d6]/18 bg-[#171513]/85 text-[#e5ddd0] transition-colors hover:border-[#ebe4d6]/55 hover:text-[#ffffff] sm:right-6 sm:h-11 sm:w-11"
+              aria-label="Sonraki fotoğraf"
+            >
+              <ChevronRight className="h-5 w-5" />
+            </button>
+          </>
+        )}
+
+        <div className="flex max-h-[92dvh] w-full max-w-3xl flex-col items-center justify-center px-8 sm:px-14">
           <FramedPhotoDisplay
             imageDataUrl={ornament.imageDataUrl}
             caption={caption}
@@ -130,7 +218,7 @@ function OrnamentDetailContent({
             size="xl"
             alt={caption || 'Çerçeveli yılbaşı fotoğrafı'}
             topRightAction={
-              !readOnly ? (
+              canEdit ? (
                 <button
                   type="button"
                   onClick={() => {
@@ -148,16 +236,40 @@ function OrnamentDetailContent({
             }
           />
 
-          {/* Quiet caption & metadata beneath the enlarged frame */}
-          <div className="mt-4 max-w-xl px-2 text-center">
+          {/* Quiet caption, contributor attribution, counter & postcard shortcut */}
+          <div className="mt-4 flex max-w-xl flex-col items-center px-2 text-center">
             {frameStyle !== 'polaroid' && caption && (
               <p className="font-serif text-lg italic text-[#f5f0e7] sm:text-xl">{caption}</p>
             )}
-            <p className="mt-1 text-xs text-[#9d9488]">
-              {readOnly && ownerDisplayName
-                ? `${ownerDisplayName} · ${getFrameStyleLabel(frameStyle)} · Salt okunur`
-                : getFrameStyleLabel(frameStyle)}
-            </p>
+            <div className="mt-1.5 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-xs text-[#9d9488]">
+              {hasMultiple && currentIndex >= 0 && (
+                <span className="tabular-nums text-[#d8cfc2]">
+                  {currentIndex + 1} / {ornaments.length}
+                </span>
+              )}
+              <span>{getFrameStyleLabel(frameStyle)}</span>
+              {ornament.contributorName && (
+                <span className="text-[#c4b49a]">Ekleyen: {ornament.contributorName}</span>
+              )}
+              {!canEdit && ownerDisplayName && !ornament.contributorName && (
+                <span>{ownerDisplayName} · Salt okunur</span>
+              )}
+              {onOpenPostcard && (
+                <button
+                  type="button"
+                  onClick={() => onOpenPostcard(ornament)}
+                  className="inline-flex items-center gap-1 border-b border-[#ebe4d6]/35 pb-0.5 text-[#f0eae0] transition-colors hover:border-[#f0eae0] hover:text-[#ffffff]"
+                >
+                  <Mail className="h-3 w-3" />
+                  <span>Kartpostal Yap</span>
+                </button>
+              )}
+            </div>
+            {hasMultiple && (
+              <p className="mt-1.5 text-[11px] text-[#787066] sm:hidden">
+                Diğer anılar için sola veya sağa kaydırın
+              </p>
+            )}
           </div>
         </div>
       </div>
@@ -195,7 +307,10 @@ function OrnamentDetailContent({
               <span>Geri</span>
             </button>
             <div>
-              <h2 id="ornament-edit-title" className="font-serif text-xl font-normal text-[#f5f0e7] sm:text-2xl">
+              <h2
+                id="ornament-edit-title"
+                className="font-serif text-xl font-normal text-[#f5f0e7] sm:text-2xl"
+              >
                 Fotoğrafı Düzenle
               </h2>
               <p className="text-xs text-[#9d9488]">{getFrameStyleLabel(frameStyle)}</p>
@@ -218,7 +333,7 @@ function OrnamentDetailContent({
               imageDataUrl={ornament.imageDataUrl}
               caption={caption}
               frameStyle={frameStyle}
-              showHanger={showMoveBranch}
+              showHanger={canReposition}
               size="md"
               alt={caption || 'Çerçeveli yılbaşı fotoğrafı'}
             />
@@ -271,7 +386,7 @@ function OrnamentDetailContent({
               <div className="space-y-3 border-t border-[#ebe4d6]/12 pt-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-4 text-xs">
-                    {showMoveBranch && (
+                    {canReposition && (
                       <button
                         type="button"
                         disabled={busy}

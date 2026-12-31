@@ -17,7 +17,8 @@ interface GroupsDrawerProps {
   incomingInvites: GroupInvite[];
   viewingSharedOwnerUid: string | null;
   onClose: () => void;
-  onCreateGroup: (groupName: string) => Promise<void>;
+  onCreateGroup: (groupName: string, allowContributions: boolean) => Promise<void>;
+  onToggleGroupContributions: (group: TreeGroup, allowContributions: boolean) => Promise<void>;
   onDeleteGroup: (groupId: string) => Promise<void>;
   onSendInvite: (group: TreeGroup, email: string) => Promise<void>;
   onRevokeInvite: (invite: GroupInvite) => Promise<void>;
@@ -42,6 +43,7 @@ export default function GroupsDrawer({
   viewingSharedOwnerUid,
   onClose,
   onCreateGroup,
+  onToggleGroupContributions,
   onDeleteGroup,
   onSendInvite,
   onRevokeInvite,
@@ -52,6 +54,7 @@ export default function GroupsDrawer({
 }: GroupsDrawerProps) {
   const [activeTab, setActiveTab] = useState<'my-groups' | 'incoming'>('my-groups');
   const [newGroupName, setNewGroupName] = useState('');
+  const [newGroupCollaborative, setNewGroupCollaborative] = useState(true);
   const [inviteInputs, setInviteInputs] = useState<Record<string, string>>({});
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{ type: 'error' | 'success'; text: string } | null>(
@@ -72,11 +75,13 @@ export default function GroupsDrawer({
     }
     setBusyKey('create-group');
     try {
-      await onCreateGroup(newGroupName);
+      await onCreateGroup(newGroupName, newGroupCollaborative);
       setNewGroupName('');
       setFeedback({
         type: 'success',
-        text: 'Özel grubunuz oluşturuldu. Artık e-posta ile davet gönderebilirsiniz.',
+        text: newGroupCollaborative
+          ? 'Ortak grubunuz oluşturuldu. Kabul eden üyeler de ağacınıza fotoğraf asabilecek.'
+          : 'Salt okunur grubunuz oluşturuldu. Artık e-posta ile davet gönderebilirsiniz.',
       });
     } catch (err) {
       setFeedback({
@@ -103,7 +108,9 @@ export default function GroupsDrawer({
       setInviteInputs((prev) => ({ ...prev, [group.id]: '' }));
       setFeedback({
         type: 'success',
-        text: 'Davet kaydedildi. Davet edilen kişi kendi Google hesabıyla giriş yapıp kabul ettiğinde koleksiyonunuzu görebilecek.',
+        text: group.allowContributions
+          ? 'Ortak ağaç daveti gönderildi. Kabul ettiğinde koleksiyonunuzu görüp kendi fotoğraflarını da ekleyebilecek.'
+          : 'Davet kaydedildi. Davet edilen kişi kabul ettiğinde koleksiyonunuzu görüntüleyebilecek.',
       });
     } catch (err) {
       setFeedback({
@@ -148,10 +155,10 @@ export default function GroupsDrawer({
         <div className="flex items-start justify-between gap-4 border-b border-[#ebe4d6]/12 px-6 py-5">
           <div>
             <h2 className="font-serif text-2xl font-normal text-[#f5f0e7]">
-              Özel Gruplar ve Davetler
+              Özel Gruplar ve Ortak Ağaç
             </h2>
             <p className="mt-1 text-xs leading-relaxed text-[#9d9488]">
-              Koleksiyonunuz varsayılan olarak gizlidir. Yalnızca e-posta ile davet edip kabul eden kişiler görebilir.
+              Koleksiyonunuz varsayılan olarak gizlidir. Yalnızca e-posta ile davet edip kabul eden yakınlarınız görebilir ve izin verirseniz ağacınıza kendi anılarını asabilir.
             </p>
           </div>
           <button
@@ -240,14 +247,24 @@ export default function GroupsDrawer({
                     <span>Grup Oluştur</span>
                   </button>
                 </div>
+
+                <label className="mt-3.5 flex cursor-pointer items-center gap-2.5 text-xs text-[#c8bfb2]">
+                  <input
+                    type="checkbox"
+                    checked={newGroupCollaborative}
+                    onChange={(e) => setNewGroupCollaborative(e.target.checked)}
+                    className="h-3.5 w-3.5 accent-[#f0eae0]"
+                  />
+                  <span>Ortak ağaç: kabul eden üyeler de fotoğraf ekleyebilsin</span>
+                </label>
               </form>
 
-              {/* Owned groups list — clean hairline sections instead of card-in-card boxes */}
+              {/* Owned groups list */}
               {ownedGroups.length === 0 ? (
                 <div className="py-8 text-center">
                   <p className="font-serif text-xl text-[#f3eee4]">Henüz bir grup oluşturmadınız</p>
                   <p className="mt-2 text-xs leading-relaxed text-[#9d9488]">
-                    Şu anda koleksiyonunuzu yalnızca siz görebiliyorsunuz. Paylaşmak istediğiniz yakınlarınız için yukarıdan bir grup açabilirsiniz.
+                    Şu anda koleksiyonunuzu yalnızca siz görebiliyorsunuz. Paylaşmak veya birlikte süslemek istediğiniz yakınlarınız için yukarıdan bir grup açabilirsiniz.
                   </p>
                 </div>
               ) : (
@@ -258,13 +275,22 @@ export default function GroupsDrawer({
 
                     return (
                       <section key={group.id} className="py-5 first:pt-0">
-                        <div className="flex items-baseline justify-between gap-2">
+                        <div className="flex items-start justify-between gap-2">
                           <div>
                             <h3 className="font-serif text-xl font-normal text-[#f5f0e7]">
                               {group.name}
                             </h3>
-                            <p className="tabular-nums text-xs text-[#8c8378]">
-                              {groupInvites.length} davetli
+                            <p className="mt-0.5 text-xs text-[#8c8378]">
+                              <span className="tabular-nums">{groupInvites.length}</span> davetli ·{' '}
+                              <span
+                                className={
+                                  group.allowContributions ? 'text-[#96ad94]' : 'text-[#9d9488]'
+                                }
+                              >
+                                {group.allowContributions
+                                  ? 'Ortak ağaç (fotoğraf ekleyebilirler)'
+                                  : 'Salt okunur'}
+                              </span>
                             </p>
                           </div>
                           <button
@@ -281,6 +307,30 @@ export default function GroupsDrawer({
                             aria-label={`${group.name} grubunu sil`}
                           >
                             Grubu Sil
+                          </button>
+                        </div>
+
+                        <div className="mt-3 flex items-center justify-between gap-2 border-y border-[#ebe4d6]/8 py-2 text-xs">
+                          <span className="text-[#9d9488]">Üyelerin fotoğraf ekleme izni</span>
+                          <button
+                            type="button"
+                            disabled={busyKey === `toggle-grp-${group.id}`}
+                            onClick={() =>
+                              void runAction(
+                                `toggle-grp-${group.id}`,
+                                () => onToggleGroupContributions(group, !group.allowContributions),
+                                !group.allowContributions
+                                  ? 'Ortak katkı açıldı. Kabul eden üyeler artık ağacınıza fotoğraf ekleyebilir.'
+                                  : 'Grup salt okunur moda alındı.',
+                              )
+                            }
+                            className="border-b border-[#ebe4d6]/35 pb-0.5 text-xs font-medium text-[#e7e0d4] transition-colors hover:border-[#f5f0e7] hover:text-[#ffffff]"
+                          >
+                            {busyKey === `toggle-grp-${group.id}`
+                              ? 'Güncelleniyor...'
+                              : group.allowContributions
+                                ? 'Salt Okunur Yap'
+                                : 'Ortak Katkıyı Aç'}
                           </button>
                         </div>
 
@@ -374,7 +424,18 @@ export default function GroupsDrawer({
                           <p className="font-serif text-xl font-normal text-[#f5f0e7]">
                             {inv.inviterName}
                           </p>
-                          <p className="text-xs text-[#9d9488]">Grup: {inv.groupName}</p>
+                          <p className="text-xs text-[#9d9488]">
+                            Grup: {inv.groupName} ·{' '}
+                            <span
+                              className={
+                                inv.allowContributions ? 'text-[#96ad94]' : 'text-[#9d9488]'
+                              }
+                            >
+                              {inv.allowContributions
+                                ? 'Ortak ağaç (fotoğraf ekleyebilirsiniz)'
+                                : 'Salt okunur'}
+                            </span>
+                          </p>
                         </div>
                         <span className={`text-xs ${statusMeta.colorClass}`}>
                           {statusMeta.text}
@@ -390,7 +451,9 @@ export default function GroupsDrawer({
                               void runAction(
                                 `accept-${inv.id}`,
                                 () => onAcceptInvite(inv),
-                                `${inv.inviterName} daveti kabul edildi. Artık koleksiyonunu görüntüleyebilirsiniz.`,
+                                inv.allowContributions
+                                  ? `${inv.inviterName} ortak ağaç daveti kabul edildi. Artık hem görüntüleyebilir hem fotoğraf ekleyebilirsiniz.`
+                                  : `${inv.inviterName} daveti kabul edildi. Artık koleksiyonunu görüntüleyebilirsiniz.`,
                               )
                             }
                             className="inline-flex items-center gap-1.5 rounded-[2px] bg-[#f0eae0] px-4 py-2 text-xs font-medium text-[#141210] transition-colors hover:bg-[#ffffff]"
@@ -435,7 +498,11 @@ export default function GroupsDrawer({
                               <Loader2 className="h-3.5 w-3.5 animate-spin" />
                             )}
                             <span>
-                              {isCurrentlyViewing ? 'Şu An Görüntüleniyor' : 'Koleksiyonu Görüntüle'}
+                              {isCurrentlyViewing
+                                ? 'Şu An Görüntüleniyor'
+                                : inv.allowContributions
+                                  ? 'Ortak Ağacı Aç'
+                                  : 'Koleksiyonu Görüntüle'}
                             </span>
                           </button>
 

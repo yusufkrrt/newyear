@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  canContributeToOwnerTree,
   canViewOwnerTree,
   GroupInvite,
   hasDuplicateActiveInvite,
@@ -17,6 +18,7 @@ const SAMPLE_INVITES: GroupInvite[] = [
     inviterUid: 'owner_a',
     inviterName: 'Elif',
     inviteeEmail: 'ayse@gmail.com',
+    allowContributions: true,
     status: 'pending',
     acceptedByUid: '',
     createdAtMs: 1000,
@@ -28,9 +30,22 @@ const SAMPLE_INVITES: GroupInvite[] = [
     inviterUid: 'owner_b',
     inviterName: 'Mert',
     inviteeEmail: 'ayse@gmail.com',
+    allowContributions: false,
     status: 'accepted',
     acceptedByUid: 'user_ayse',
     createdAtMs: 2000,
+  },
+  {
+    id: 'inv_3',
+    groupId: 'grp_3',
+    groupName: 'Ortak Aile Çamı',
+    inviterUid: 'owner_c',
+    inviterName: 'Kerem',
+    inviteeEmail: 'ayse@gmail.com',
+    allowContributions: true,
+    status: 'accepted',
+    acceptedByUid: 'user_ayse',
+    createdAtMs: 3000,
   },
 ];
 
@@ -58,4 +73,11 @@ test('canViewOwnerTree grants access ONLY to owner or accepted invitee, never pe
   assert.equal(canViewOwnerTree('user_ayse', 'owner_a', SAMPLE_INVITES), false); // pending -> denied
   assert.equal(canViewOwnerTree('user_ayse', 'owner_b', SAMPLE_INVITES), true); // accepted -> allowed
   assert.equal(canViewOwnerTree('stranger', 'owner_b', SAMPLE_INVITES), false);
+});
+
+test('canContributeToOwnerTree grants write access ONLY to owner or accepted collaborative invitees', () => {
+  assert.equal(canContributeToOwnerTree('owner_b', 'owner_b', SAMPLE_INVITES), true);
+  assert.equal(canContributeToOwnerTree('user_ayse', 'owner_a', SAMPLE_INVITES), false); // pending
+  assert.equal(canContributeToOwnerTree('user_ayse', 'owner_b', SAMPLE_INVITES), false); // read-only
+  assert.equal(canContributeToOwnerTree('user_ayse', 'owner_c', SAMPLE_INVITES), true); // accepted + collaborative
 });

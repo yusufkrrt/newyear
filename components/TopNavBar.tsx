@@ -6,14 +6,16 @@ interface TopNavBarProps {
   isAuthenticated: boolean;
   isGuestPreview: boolean;
   isViewingSharedTree: boolean;
+  canContributeToSharedTree?: boolean;
   viewMode: AppViewMode;
   ornamentCount: number;
   pendingInviteCount: number;
-  activePanel: 'tree' | 'gallery' | 'groups' | 'github';
+  activePanel: 'tree' | 'gallery' | 'groups' | 'github' | 'postcard';
   onChangeViewMode: (mode: AppViewMode) => void;
   onGoToOwnTree: () => void;
   onOpenGallery: () => void;
   onOpenGroups: () => void;
+  onOpenPostcard: () => void;
   onOpenGitHub: () => void;
   onOpenAddPhoto: () => void;
   onSignIn: () => void;
@@ -24,6 +26,7 @@ export default function TopNavBar({
   isAuthenticated,
   isGuestPreview,
   isViewingSharedTree,
+  canContributeToSharedTree = false,
   viewMode,
   ornamentCount,
   pendingInviteCount,
@@ -32,6 +35,7 @@ export default function TopNavBar({
   onGoToOwnTree,
   onOpenGallery,
   onOpenGroups,
+  onOpenPostcard,
   onOpenGitHub,
   onOpenAddPhoto,
   onSignIn,
@@ -58,7 +62,9 @@ export default function TopNavBar({
     : 'bg-[#f0eae0] text-[#141210] hover:bg-[#ffffff]';
 
   return (
-    <header className={`fixed inset-x-0 top-0 z-30 h-14 px-3 transition-colors duration-200 sm:px-8 ${headerClass}`}>
+    <header
+      className={`fixed inset-x-0 top-0 z-30 h-14 px-3 transition-colors duration-200 sm:px-8 ${headerClass}`}
+    >
       <div className="mx-auto flex h-full max-w-7xl items-center justify-between gap-2 sm:gap-4">
         {/* Zone 1: Pure editorial serif wordmark — zero icon boxes */}
         <button
@@ -71,7 +77,7 @@ export default function TopNavBar({
         </button>
 
         {/* Zone 2: Clean text-only navigation links */}
-        <nav aria-label="Ana gezinme" className="flex min-w-0 items-center gap-2.5 sm:gap-6">
+        <nav aria-label="Ana gezinme" className="flex min-w-0 items-center gap-2.5 sm:gap-5">
           {inWorkspace && (
             <>
               <button
@@ -105,8 +111,19 @@ export default function TopNavBar({
                 )}`}
                 aria-label="Fotoğraflarım galerisini aç"
               >
-                Fotoğraflar{' '}
-                <span className="tabular-nums opacity-60">({ornamentCount})</span>
+                Fotoğraflar <span className="tabular-nums opacity-60">({ornamentCount})</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={onOpenPostcard}
+                className={`whitespace-nowrap py-1 text-xs font-medium transition-colors sm:text-[13px] ${linkClass(
+                  activePanel === 'postcard',
+                )}`}
+                aria-label="Yılbaşı kartpostalı hazırla"
+              >
+                <span className="hidden sm:inline">Kartpostal</span>
+                <span className="sm:hidden">Kart</span>
               </button>
 
               <button
@@ -129,7 +146,7 @@ export default function TopNavBar({
             type="button"
             onClick={onOpenGitHub}
             className={`${
-              inWorkspace ? 'hidden lg:inline-block' : 'inline-block'
+              inWorkspace ? 'hidden xl:inline-block' : 'inline-block'
             } whitespace-nowrap py-1 text-xs font-medium transition-colors sm:text-[13px] ${linkClass(
               activePanel === 'github',
             )}`}
@@ -137,6 +154,18 @@ export default function TopNavBar({
           >
             GitHub
           </button>
+
+          {inWorkspace && isViewingSharedTree && canContributeToSharedTree && (
+            <button
+              type="button"
+              onClick={onGoToOwnTree}
+              className={`hidden whitespace-nowrap py-1 text-xs font-medium transition-colors sm:inline-block sm:text-[13px] ${linkClass(
+                false,
+              )}`}
+            >
+              Ağacıma Dön
+            </button>
+          )}
 
           {inWorkspace && (
             <button
@@ -163,7 +192,7 @@ export default function TopNavBar({
               <span className="hidden sm:inline">Google ile Giriş Yap</span>
               <span className="sm:hidden">Giriş Yap</span>
             </button>
-          ) : isViewingSharedTree ? (
+          ) : isViewingSharedTree && !canContributeToSharedTree ? (
             <button
               type="button"
               onClick={onGoToOwnTree}

@@ -7,6 +7,7 @@ export interface TreeGroup {
   ownerId: string;
   ownerName: string;
   name: string;
+  allowContributions: boolean;
   createdAtMs: number;
 }
 
@@ -17,6 +18,7 @@ export interface GroupInvite {
   inviterUid: string;
   inviterName: string;
   inviteeEmail: string;
+  allowContributions: boolean;
   status: InviteStatus;
   acceptedByUid: string;
   createdAtMs: number;
@@ -90,5 +92,21 @@ export function canViewOwnerTree(
       inv.inviterUid === targetOwnerId &&
       inv.status === 'accepted' &&
       inv.acceptedByUid === currentUid,
+  );
+}
+
+export function canContributeToOwnerTree(
+  currentUid: string | null,
+  targetOwnerId: string,
+  incomingInvites: readonly GroupInvite[],
+): boolean {
+  if (!currentUid) return false;
+  if (currentUid === targetOwnerId) return true;
+  return incomingInvites.some(
+    (inv) =>
+      inv.inviterUid === targetOwnerId &&
+      inv.status === 'accepted' &&
+      inv.acceptedByUid === currentUid &&
+      inv.allowContributions === true,
   );
 }

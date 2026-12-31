@@ -14,6 +14,9 @@ export interface UserTreeProfile {
 export interface PhotoOrnament {
   id: string;
   ownerId: string;
+  contributorUid?: string;
+  contributorName?: string;
+  year?: number;
   caption: string;
   imageDataUrl: string;
   frameStyle: FrameStyle;
@@ -30,6 +33,7 @@ export const BLUEPRINT_LIMITS = {
   TREE_NAME_MAX: 60,
   GROUP_NAME_MIN: 1,
   GROUP_NAME_MAX: 60,
+  CONTRIBUTOR_NAME_MAX: 60,
   EMAIL_MIN: 5,
   EMAIL_MAX: 120,
   EMAIL_PATTERN: /^[a-z0-9._%+\-]+@[a-z0-9.\-]+\.[a-z]{2,}$/,
@@ -38,6 +42,9 @@ export const BLUEPRINT_LIMITS = {
   IMAGE_DATA_URL_MAX: 160000,
   IMAGE_DATA_URL_PATTERN: /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/,
   MAX_ORNAMENTS_PER_TREE: 60,
+  MAX_BATCH_UPLOAD_COUNT: 12,
+  ARCHIVE_YEAR_MIN: 2020,
+  ARCHIVE_YEAR_MAX: 2100,
   TIER_MIN: 0,
   TIER_MAX: 4,
   ANGLE_MIN: 0,
@@ -154,8 +161,15 @@ export function validateOrnamentCoordinates(
   return { valid: true };
 }
 
+export function sanitizeContributorName(name: string): string {
+  return name.trim().slice(0, BLUEPRINT_LIMITS.CONTRIBUTOR_NAME_MAX);
+}
+
 export function validateNewOrnamentInput(input: {
   ownerId: string;
+  contributorUid?: string;
+  contributorName?: string;
+  year?: number;
   caption: string;
   imageDataUrl: string;
   frameStyle: string;
@@ -165,6 +179,23 @@ export function validateNewOrnamentInput(input: {
 }): ValidationResult {
   if (!isValidId(input.ownerId)) {
     return { valid: false, error: 'Geçersiz kullanıcı kimliği.' };
+  }
+  if (input.contributorUid !== undefined && !isValidId(input.contributorUid)) {
+    return { valid: false, error: 'Geçersiz katılımcı kimliği.' };
+  }
+  if (
+    input.contributorName !== undefined &&
+    input.contributorName.trim().length > BLUEPRINT_LIMITS.CONTRIBUTOR_NAME_MAX
+  ) {
+    return { valid: false, error: 'Katılımcı adı çok uzun.' };
+  }
+  if (
+    input.year !== undefined &&
+    (!Number.isInteger(input.year) ||
+      input.year < BLUEPRINT_LIMITS.ARCHIVE_YEAR_MIN ||
+      input.year > BLUEPRINT_LIMITS.ARCHIVE_YEAR_MAX)
+  ) {
+    return { valid: false, error: 'Geçersiz arşiv yılı.' };
   }
   const imgCheck = validateImageDataUrl(input.imageDataUrl);
   if (!imgCheck.valid) return imgCheck;

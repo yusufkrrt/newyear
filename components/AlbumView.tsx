@@ -1,7 +1,7 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
-import { Check, ChevronLeft, ChevronRight, Pencil } from 'lucide-react';
+import React, { useMemo, useRef, useState } from 'react';
+import { Check, ChevronLeft, ChevronRight, Mail, Pencil } from 'lucide-react';
 import {
   BLUEPRINT_LIMITS,
   FrameStyle,
@@ -9,15 +9,22 @@ import {
   validateTreeName,
 } from '@/lib/ornamentValidation';
 import FramedPhotoDisplay, { getFrameStyleLabel } from './FramedPhotoDisplay';
+import YearArchiveBar from './YearArchiveBar';
 
 interface AlbumViewProps {
   treeName: string;
   ornaments: PhotoOrnament[];
+  availableYears: number[];
+  selectedYear: number;
   readOnly: boolean;
+  canAddPhotos: boolean;
   isGuestPreview: boolean;
-  sharedOwnerInfo?: { ownerName: string; groupName: string } | null;
+  sharedOwnerInfo?: { ownerName: string; groupName: string; canContribute: boolean } | null;
+  onSelectYear: (year: number) => void;
+  onAddYear: (year: number) => void;
   onSelectOrnament: (ornamentId: string) => void;
   onOpenAddPhoto: () => void;
+  onOpenPostcard: () => void;
   onRenameTree: (newName: string) => Promise<void>;
 }
 
@@ -36,11 +43,17 @@ function formatFolio(index: number): string {
 export default function AlbumView({
   treeName,
   ornaments,
+  availableYears,
+  selectedYear,
   readOnly,
+  canAddPhotos,
   isGuestPreview,
   sharedOwnerInfo,
+  onSelectYear,
+  onAddYear,
   onSelectOrnament,
   onOpenAddPhoto,
+  onOpenPostcard,
   onRenameTree,
 }: AlbumViewProps) {
   const [layoutMode, setLayoutMode] = useState<'book' | 'grid'>('book');
@@ -51,6 +64,8 @@ export default function AlbumView({
   const [draftTitle, setDraftTitle] = useState(treeName);
   const [titleError, setTitleError] = useState<string | null>(null);
   const [savingTitle, setSavingTitle] = useState(false);
+
+  const swipeStartRef = useRef<{ x: number; y: number } | null>(null);
 
   const filteredOrnaments = useMemo(() => {
     if (frameFilter === 'all') return ornaments;
@@ -81,6 +96,26 @@ export default function AlbumView({
     }
   };
 
+  const handleBookTouchStart = (e: React.TouchEvent) => {
+    if (e.touches.length !== 1) return;
+    swipeStartRef.current = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+  };
+
+  const handleBookTouchEnd = (e: React.TouchEvent) => {
+    if (!swipeStartRef.current || e.changedTouches.length !== 1) return;
+    const start = swipeStartRef.current;
+    swipeStartRef.current = null;
+    const dx = e.changedTouches[0].clientX - start.x;
+    const dy = e.changedTouches[0].clientY - start.y;
+    if (Math.abs(dx) >= 48 && Math.abs(dx) > Math.abs(dy) * 1.2) {
+      if (dx < 0) {
+        setSpreadIndex((p) => Math.min(totalSpreads - 1, p + 1));
+      } else {
+        setSpreadIndex((p) => Math.max(0, p - 1));
+      }
+    }
+  };
+
   return (
     <div className="h-full w-full overflow-y-auto bg-[#f4efe6] pb-16 pt-20 text-[#1b1815]">
       <div className="mx-auto max-w-6xl px-4 sm:px-8">
@@ -90,7 +125,9 @@ export default function AlbumView({
             <div className="min-w-0">
               <p className="font-serif text-sm italic text-[#6d6459]">
                 {sharedOwnerInfo
-                  ? `${sharedOwnerInfo.ownerName} · ${sharedOwnerInfo.groupName} (Salt okunur)`
+                  ? sharedOwnerInfo.canContribute
+                    ? `${sharedOwnerInfo.ownerName} · ${sharedOwnerInfo.groupName} (Ortak Ağaç)`
+                    : `${sharedOwnerInfo.ownerName} · ${sharedOwnerInfo.groupName} (Salt okunur)`
                   : isGuestPreview
                     ? 'Önizleme Arşivi · Yılbaşı Fotoğraf Albümü'
                     : 'Kişisel Kış Arşivi · Yalnızca size ve onaylı davetlilerinize özel'}
@@ -137,9 +174,27 @@ export default function AlbumView({
                   )}
                 </div>
               )}
+
+              {/* Yearly Archive Switcher */}
+              <div className="mt-3">
+                <YearArchiveBar
+                  years={availableYears}
+                  selectedYear={selectedYear}
+                  allowAddYear={canAddPhotos}
+                  tone="light"
+                  onSelectYear={(yr) => {
+                    onSelectYear(yr);
+                    setSpreadIndex(0);
+                  }}
+                  onAddYear={(yr) => {
+                    onAddYear(yr);
+                    setSpreadIndex(0);
+                  }}
+                />
+              </div>
             </div>
 
-            {/* Quiet inline filter & layout strip */}
+            {/* Quiet inline filter, layout & postcard strip */}
             <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs">
               <div className="flex items-center gap-3.5" role="group" aria-label="Çerçeve filtresi">
                 {FRAME_FILTER_OPTIONS.map((opt) => (
@@ -187,6 +242,20 @@ export default function AlbumView({
                   Galeri
                 </button>
               </div>
+
+              {ornaments.length > 0 && (
+                <>
+                  <span className="h-3 w-px bg-[#1b1815]/16" aria-hidden="true" />
+                  <button
+                    type="button"
+                    onClick={onOpenPostcard}
+                    className="inline-flex items-center gap-1 pb-1 font-medium text-[#1b1815] transition-opacity hover:opacity-70"
+                  >
+                    <Mail className="h-3.5 w-3.5" />
+                    <span>Kartpostal</span>
+                  </button>
+                </>
+              )}
             </div>
           </div>
         </header>
@@ -196,30 +265,34 @@ export default function AlbumView({
           <div className="mx-auto mt-16 max-w-md py-12 text-center">
             <h2 className="font-serif text-2xl font-normal text-[#1b1815]">
               {ornaments.length === 0
-                ? 'Albümünüz henüz boş'
+                ? `${selectedYear} albümü henüz boş`
                 : 'Bu çerçeve türünde fotoğraf bulunamadı'}
             </h2>
             <p className="mt-2.5 text-sm leading-relaxed text-[#6d6459]">
               {ornaments.length === 0
-                ? readOnly
-                  ? 'Bu koleksiyonda henüz sergilenen bir fotoğraf yok.'
-                  : 'İlk fotoğrafınızı ekleyin; hem bu arşiv albümünde hem de 3D yılbaşı ağacınızda yerini alsın.'
+                ? !canAddPhotos
+                  ? `${selectedYear} arşivinde henüz sergilenen bir fotoğraf yok.`
+                  : `${selectedYear} yılı için ilk fotoğraflarınızı tek seferde toplu olarak ekleyin; hem bu arşiv albümünde hem 3D ağacınızda yerini alsın.`
                 : 'Tüm fotoğraflarınızı görmek için Tümü sekmesine geçebilirsiniz.'}
             </p>
-            {ornaments.length === 0 && !readOnly && (
+            {ornaments.length === 0 && canAddPhotos && (
               <button
                 type="button"
                 onClick={onOpenAddPhoto}
                 className="mt-6 rounded-[2px] bg-[#1b1815] px-5 py-2.5 text-xs font-medium text-[#f4efe6] transition-colors hover:bg-[#312c26]"
               >
-                İlk Fotoğrafı Ekle
+                {selectedYear} İçin Fotoğraf Ekle
               </button>
             )}
           </div>
         ) : layoutMode === 'book' ? (
-          /* Archival Paper Two-Page Monograph Spread — clean, un-nested, museum-grade */
+          /* Archival Paper Two-Page Monograph Spread — swipeable on touch devices */
           <section className="mt-8">
-            <div className="relative grid grid-cols-1 border border-[#1b1815]/14 bg-[#fbf8f2] shadow-[0_24px_60px_rgba(27,24,21,0.08)] md:grid-cols-2">
+            <div
+              onTouchStart={handleBookTouchStart}
+              onTouchEnd={handleBookTouchEnd}
+              className="relative grid grid-cols-1 border border-[#1b1815]/14 bg-[#fbf8f2] shadow-[0_24px_60px_rgba(27,24,21,0.08)] md:grid-cols-2"
+            >
               {/* Subtle center folio crease on desktop */}
               <div
                 className="pointer-events-none absolute inset-y-0 left-1/2 hidden w-px -translate-x-1/2 bg-[#1b1815]/14 md:block"
@@ -260,6 +333,11 @@ export default function AlbumView({
                       ? `Levha ${formatFolio(safeSpreadIndex * 2)} · Anlık baskı`
                       : leftOrnament?.caption || 'Kış hatırası'}
                   </p>
+                  {leftOrnament?.contributorName && (
+                    <p className="mt-0.5 text-[11px] text-[#7a7065]">
+                      Ekleyen: {leftOrnament.contributorName}
+                    </p>
+                  )}
                 </div>
               </div>
 
@@ -294,7 +372,7 @@ export default function AlbumView({
                     <p className="font-serif text-xl italic text-[#7a7065]">
                       Yeni bir anı için ayrılmış sayfa
                     </p>
-                    {!readOnly && (
+                    {canAddPhotos && (
                       <button
                         type="button"
                         onClick={onOpenAddPhoto}
@@ -314,6 +392,11 @@ export default function AlbumView({
                         : rightOrnament.caption || 'Kış hatırası'
                       : '—'}
                   </p>
+                  {rightOrnament?.contributorName && (
+                    <p className="mt-0.5 text-[11px] text-[#7a7065]">
+                      Ekleyen: {rightOrnament.contributorName}
+                    </p>
+                  )}
                 </div>
               </div>
             </div>
@@ -346,7 +429,7 @@ export default function AlbumView({
             </div>
           </section>
         ) : (
-          /* Editorial Exhibition Grid — zero boxed cards, frames breathe directly on warm cotton paper */
+          /* Editorial Exhibition Grid */
           <section className="mt-10 grid grid-cols-1 gap-x-10 gap-y-12 sm:grid-cols-2 lg:grid-cols-3">
             {filteredOrnaments.map((orn, index) => (
               <button
@@ -366,9 +449,16 @@ export default function AlbumView({
                   />
                 </div>
                 <div className="mt-4 flex w-full max-w-[270px] items-baseline justify-between border-t border-[#1b1815]/12 pt-2.5 text-left">
-                  <p className="truncate font-serif text-base text-[#1b1815]">
-                    {orn.caption || 'Kış hatırası'}
-                  </p>
+                  <div className="min-w-0">
+                    <p className="truncate font-serif text-base text-[#1b1815]">
+                      {orn.caption || 'Kış hatırası'}
+                    </p>
+                    {orn.contributorName && (
+                      <p className="truncate text-[11px] text-[#7a7065]">
+                        Ekleyen: {orn.contributorName}
+                      </p>
+                    )}
+                  </div>
                   <span className="ml-3 shrink-0 tabular-nums text-[11px] text-[#8c8276]">
                     {formatFolio(index)}
                   </span>

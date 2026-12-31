@@ -51,10 +51,18 @@ service cloud.firestore {
         && get(/databases/$(database)/documents/users/$(userId)).data.ownerId == userId;
     }
 
-    // Invite-accepted read-only viewer check
+    // Invite-accepted viewer check
     function isAcceptedViewer(ownerId) {
       return isVerifiedUser()
         && exists(/databases/$(database)/documents/users/$(ownerId)/viewers/$(request.auth.uid));
+    }
+
+    // Invite-accepted collaborative contributor check (strictly requires canContribute == true on grant)
+    function isAcceptedContributor(ownerId) {
+      return isVerifiedUser()
+        && exists(/databases/$(database)/documents/users/$(ownerId)/viewers/$(request.auth.uid))
+        && 'canContribute' in get(/databases/$(database)/documents/users/$(ownerId)/viewers/$(request.auth.uid)).data
+        && get(/databases/$(database)/documents/users/$(ownerId)/viewers/$(request.auth.uid)).data.canContribute == true;
     }
 
     // Pillar 2: Validation Blueprints (synchronized verbatim with firebase-blueprint.json)
@@ -96,7 +104,7 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
-    function isValidPhotoOrnament(data) {
+    function isValidPhotoOrnament(data, treeOwnerId) {
       return data.keys().hasAll([
           'ownerId',
           'caption',
@@ -110,6 +118,9 @@ service cloud.firestore {
         ])
         && data.keys().hasOnly([
           'ownerId',
+          'contributorUid',
+          'contributorName',
+          'year',
           'caption',
           'imageDataUrl',
           'frameStyle',
@@ -120,8 +131,11 @@ service cloud.firestore {
           'updatedAt'
         ])
         && data.ownerId is string
-        && data.ownerId == request.auth.uid
+        && data.ownerId == treeOwnerId
         && isValidId(data.ownerId)
+        && (!('contributorUid' in data) || isValidId(data.contributorUid))
+        && (!('contributorName' in data) || (data.contributorName is string && data.contributorName.size() <= 60))
+        && (!('year' in data) || (data.year is int && data.year >= 2020 && data.year <= 2100))
         && data.caption is string
         && data.caption.size() >= 0
         && data.caption.size() <= 80
@@ -158,6 +172,7 @@ service cloud.firestore {
           'viewerUid',
           'groupId',
           'invitationId',
+          'canContribute',
           'createdAt'
         ])
         && data.ownerId is string
@@ -165,10 +180,10 @@ service cloud.firestore {
         && isValidId(data.ownerId)
         && data.viewerUid is string
         && data.viewerUid == viewerUid
-        && data.viewerUid == request.auth.uid
         && isValidId(data.viewerUid)
         && isValidId(data.groupId)
         && isValidId(data.invitationId)
+        && (!('canContribute' in data) || data.canContribute is bool)
         && data.createdAt is timestamp;
     }
 
@@ -184,6 +199,7 @@ service cloud.firestore {
           'ownerId',
           'ownerName',
           'name',
+          'allowContributions',
           'createdAt',
           'updatedAt'
         ])
@@ -196,6 +212,7 @@ service cloud.firestore {
         && data.name is string
         && data.name.size() >= 1
         && data.name.size() <= 60
+        && (!('allowContributions' in data) || data.allowContributions is bool)
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -218,6 +235,7 @@ service cloud.firestore {
           'inviterUid',
           'inviterName',
           'inviteeEmail',
+          'allowContributions',
           'status',
           'acceptedByUid',
           'createdAt',
@@ -232,6 +250,7 @@ service cloud.firestore {
         && data.inviterName.size() >= 1
         && data.inviterName.size() <= 60
         && isValidEmail(data.inviteeEmail)
+        && (!('allowContributions' in data) || data.allowContributions is bool)
         && data.status is string
         && data.status.size() <= 16
         && data.status in ['pending', 'accepted', 'declined']
@@ -242,13 +261,24 @@ service cloud.firestore {
     }
 
     // Verifies that an incoming viewer grant matches a genuine accepted invitation
+    // and cannot self-escalate canContribute beyond what the inviter authorized on the group
     function hasAcceptedInviteProof(ownerId, data) {
       return exists(/databases/$(database)/documents/groupInvites/$(data.invitationId))
         && get(/databases/$(database)/documents/groupInvites/$(data.invitationId)).data.inviterUid == ownerId
         && get(/databases/$(database)/documents/groupInvites/$(data.invitationId)).data.inviteeEmail == authEmailLower()
         && get(/databases/$(database)/documents/groupInvites/$(data.invitationId)).data.groupId == data.groupId
         && getAfter(/databases/$(database)/documents/groupInvites/$(data.invitationId)).data.status == 'accepted'
-        && getAfter(/databases/$(database)/documents/groupInvites/$(data.invitationId)).data.acceptedByUid == request.auth.uid;
+        && getAfter(/databases/$(database)/documents/groupInvites/$(data.invitationId)).data.acceptedByUid == request.auth.uid
+        && (
+          !('canContribute' in data)
+          || data.canContribute == false
+          || (
+            exists(/databases/$(database)/documents/groups/$(data.groupId))
+            && get(/databases/$(database)/documents/groups/$(data.groupId)).data.ownerId == ownerId
+            && 'allowContributions' in get(/databases/$(database)/documents/groups/$(data.groupId)).data
+            && get(/databases/$(database)/documents/groups/$(data.groupId)).data.allowContributions == true
+          )
+        );
     }
 
     // --- Collection: /users/{userId} (Owner Full Access; Accepted Viewers Read-Only) ---
@@ -305,46 +335,89 @@ service cloud.firestore {
           && hasParentTreeFor(userId)
           && (request.auth.uid == userId || isAcceptedViewer(userId));
 
-        allow create: if isVerifiedOwner(userId)
+        // Owner OR accepted collaborative contributor can hang a photo
+        allow create: if isVerifiedUser()
           && isValidId(userId)
           && isValidId(ornamentId)
-          && isValidPhotoOrnament(incoming())
+          && isValidPhotoOrnament(incoming(), userId)
           && incoming().ownerId == userId
           && incoming().createdAt == request.time
           && incoming().updatedAt == request.time
-          && hasParentTreeFor(userId);
+          && hasParentTreeFor(userId)
+          && (
+            (
+              request.auth.uid == userId
+              && (!('contributorUid' in incoming()) || incoming().contributorUid == request.auth.uid)
+            )
+            ||
+            (
+              isAcceptedContributor(userId)
+              && 'contributorUid' in incoming()
+              && incoming().contributorUid == request.auth.uid
+            )
+          );
 
-        allow update: if isVerifiedOwner(userId)
+        // Pillar 4: Tiered Identity Logic
+        // Tier 1 (Tree Owner): Can edit caption/frameStyle or reposition any ornament on their tree
+        // Tier 2 (Accepted Contributor): Can ONLY edit caption/frameStyle of their own contributed photo
+        allow update: if isVerifiedUser()
           && isValidId(userId)
           && isValidId(ornamentId)
-          && isValidPhotoOrnament(incoming())
+          && isValidPhotoOrnament(incoming(), userId)
           && incoming().ownerId == existing().ownerId
           && incoming().imageDataUrl == existing().imageDataUrl
           && incoming().createdAt == existing().createdAt
           && incoming().updatedAt == request.time
           && hasParentTreeFor(userId)
           && (
-            // Action: Edit Caption / Frame Style
-            incoming().diff(existing()).affectedKeys().hasOnly([
-              'caption',
-              'frameStyle',
-              'updatedAt'
-            ])
+            (
+              request.auth.uid == userId
+              && (
+                // Action: Owner Edit Caption / Frame Style
+                incoming().diff(existing()).affectedKeys().hasOnly([
+                  'caption',
+                  'frameStyle',
+                  'updatedAt'
+                ])
+                ||
+                // Action: Owner Reposition Ornament on Tree
+                incoming().diff(existing()).affectedKeys().hasOnly([
+                  'tier',
+                  'angle',
+                  'heightRatio',
+                  'updatedAt'
+                ])
+              )
+            )
             ||
-            // Action: Reposition Ornament on Tree
-            incoming().diff(existing()).affectedKeys().hasOnly([
-              'tier',
-              'angle',
-              'heightRatio',
-              'updatedAt'
-            ])
+            (
+              isAcceptedContributor(userId)
+              && 'contributorUid' in existing()
+              && existing().contributorUid == request.auth.uid
+              && incoming().contributorUid == existing().contributorUid
+              // Action: Contributor Edit Own Photo Caption / Frame Style
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'caption',
+                'frameStyle',
+                'updatedAt'
+              ])
+            )
           );
 
-        allow delete: if isVerifiedOwner(userId)
+        // Tree owner can remove any ornament; contributor can remove only their own contributed ornament
+        allow delete: if isVerifiedUser()
           && isValidId(userId)
           && isValidId(ornamentId)
-          && existing().ownerId == request.auth.uid
-          && hasParentTreeFor(userId);
+          && hasParentTreeFor(userId)
+          && (
+            (request.auth.uid == userId && existing().ownerId == request.auth.uid)
+            ||
+            (
+              isAcceptedContributor(userId)
+              && 'contributorUid' in existing()
+              && existing().contributorUid == request.auth.uid
+            )
+          );
       }
 
       // --- Subcollection: /users/{userId}/viewers/{viewerUid} ---
@@ -365,26 +438,44 @@ service cloud.firestore {
           && request.auth.uid == viewerUid
           && userId != viewerUid
           && isValidTreeViewerGrant(incoming(), userId, viewerUid)
+          && incoming().viewerUid == request.auth.uid
           && incoming().createdAt == request.time
           && hasParentTreeFor(userId)
           && hasAcceptedInviteProof(userId, incoming());
 
-        // Updated ONLY by the invited user atomically with accepting another invite from same owner
+        // Updated either by invited user re-accepting an invite OR by tree owner toggling collaborative permission
         allow update: if isVerifiedUser()
           && isValidId(userId)
           && isValidId(viewerUid)
-          && request.auth.uid == viewerUid
           && isValidTreeViewerGrant(incoming(), userId, viewerUid)
           && incoming().ownerId == existing().ownerId
           && incoming().viewerUid == existing().viewerUid
-          && incoming().createdAt == request.time
           && hasParentTreeFor(userId)
-          && hasAcceptedInviteProof(userId, incoming())
-          && incoming().diff(existing()).affectedKeys().hasOnly([
-            'groupId',
-            'invitationId',
-            'createdAt'
-          ]);
+          && (
+            // Action: Viewer accepts another invite from same owner
+            (
+              request.auth.uid == viewerUid
+              && incoming().createdAt == request.time
+              && hasAcceptedInviteProof(userId, incoming())
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'groupId',
+                'invitationId',
+                'canContribute',
+                'createdAt'
+              ])
+            )
+            ||
+            // Action: Tree Owner updates collaborative permission on existing viewer
+            (
+              request.auth.uid == userId
+              && incoming().createdAt == existing().createdAt
+              && incoming().groupId == existing().groupId
+              && incoming().invitationId == existing().invitationId
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'canContribute'
+              ])
+            )
+          );
 
         // Either tree owner revokes access OR viewer leaves group
         allow delete: if isVerifiedUser()
@@ -420,6 +511,12 @@ service cloud.firestore {
           // Action: Rename Group
           incoming().diff(existing()).affectedKeys().hasOnly([
             'name',
+            'updatedAt'
+          ])
+          ||
+          // Action: Toggle Collaborative Contributions
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'allowContributions',
             'updatedAt'
           ])
         );
@@ -458,12 +555,10 @@ service cloud.firestore {
         && exists(/databases/$(database)/documents/groups/$(incoming().groupId))
         && get(/databases/$(database)/documents/groups/$(incoming().groupId)).data.ownerId == request.auth.uid;
 
-      // Invitee accepts or declines a pending invitation (Terminal State Locking)
+      // Invitee accepts/declines pending invite, OR inviter syncs allowContributions flag
       allow update: if isVerifiedUser()
         && isValidId(inviteId)
         && isValidGroupInvite(incoming())
-        && existing().inviteeEmail == authEmailLower()
-        && existing().status == 'pending'
         && incoming().groupId == existing().groupId
         && incoming().groupName == existing().groupName
         && incoming().inviterUid == existing().inviterUid
@@ -474,7 +569,9 @@ service cloud.firestore {
         && (
           // Action: Accept Invitation (atomically requires viewer grant creation)
           (
-            incoming().status == 'accepted'
+            existing().inviteeEmail == authEmailLower()
+            && existing().status == 'pending'
+            && incoming().status == 'accepted'
             && incoming().acceptedByUid == request.auth.uid
             && incoming().diff(existing()).affectedKeys().hasOnly([
               'status',
@@ -486,10 +583,24 @@ service cloud.firestore {
           ||
           // Action: Decline Invitation
           (
-            incoming().status == 'declined'
+            existing().inviteeEmail == authEmailLower()
+            && existing().status == 'pending'
+            && incoming().status == 'declined'
             && incoming().acceptedByUid == ''
             && incoming().diff(existing()).affectedKeys().hasOnly([
               'status',
+              'updatedAt'
+            ])
+          )
+          ||
+          // Action: Inviter toggles collaborative mode on the parent group
+          (
+            existing().inviterUid == request.auth.uid
+            && existing().status in ['pending', 'accepted']
+            && incoming().status == existing().status
+            && incoming().acceptedByUid == existing().acceptedByUid
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'allowContributions',
               'updatedAt'
             ])
           )

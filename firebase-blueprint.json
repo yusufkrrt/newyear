@@ -56,7 +56,7 @@
     },
     "PhotoOrnament": {
       "title": "PhotoOrnament",
-      "description": "A private photo ornament hung on the owner's 3D tree, readable only by the owner or accepted group viewers.",
+      "description": "A private photo ornament hung on the owner's 3D tree for a given archive year, readable by the owner or accepted group viewers, and creatable by the owner or accepted collaborative group members.",
       "type": "object",
       "properties": {
         "ownerId": {
@@ -64,7 +64,24 @@
           "minLength": 1,
           "maxLength": 128,
           "pattern": "^[a-zA-Z0-9_\\-]+$",
-          "description": "Firebase Auth UID of the ornament owner."
+          "description": "Firebase Auth UID of the tree owner."
+        },
+        "contributorUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the user who hung this photo (owner or accepted collaborative member)."
+        },
+        "contributorName": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 60,
+          "description": "Display name of the contributor shown on collaborative trees."
+        },
+        "year": {
+          "type": "number",
+          "description": "Archive year for this memory (integer between 2020 and 2100)."
         },
         "caption": {
           "type": "string",
@@ -121,7 +138,7 @@
     },
     "TreeViewerGrant": {
       "title": "TreeViewerGrant",
-      "description": "Read-only access grant created atomically only when an email-invited user accepts an invitation to the owner's group.",
+      "description": "Access grant created atomically only when an email-invited user accepts an invitation to the owner's group; supports read-only or owner-approved collaborative contribution.",
       "type": "object",
       "properties": {
         "ownerId": {
@@ -129,7 +146,7 @@
           "minLength": 1,
           "maxLength": 128,
           "pattern": "^[a-zA-Z0-9_\\-]+$",
-          "description": "UID of the tree owner granting read-only access."
+          "description": "UID of the tree owner granting access."
         },
         "viewerUid": {
           "type": "string",
@@ -152,6 +169,10 @@
           "pattern": "^[a-zA-Z0-9_\\-]+$",
           "description": "ID of the accepted group invitation authorizing this grant."
         },
+        "canContribute": {
+          "type": "boolean",
+          "description": "Whether this accepted group member is allowed to hang their own photos on the owner's tree."
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time",
@@ -162,7 +183,7 @@
     },
     "TreeGroup": {
       "title": "TreeGroup",
-      "description": "A private invitation group created by a user to share read-only viewing of their 3D New Year tree with email-invited members.",
+      "description": "A private invitation group created by a user to share read-only or collaborative access to their 3D New Year tree with email-invited members.",
       "type": "object",
       "properties": {
         "ownerId": {
@@ -184,6 +205,10 @@
           "maxLength": 60,
           "description": "Name of the private group."
         },
+        "allowContributions": {
+          "type": "boolean",
+          "description": "When true, accepted members of this group can hang photos on the owner's collaborative tree."
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time",
@@ -199,7 +224,7 @@
     },
     "GroupInvite": {
       "title": "GroupInvite",
-      "description": "An email-based invitation to join a user's private group and view their 3D tree upon acceptance.",
+      "description": "An email-based invitation to join a user's private group and view (or contribute to) their 3D tree upon acceptance.",
       "type": "object",
       "properties": {
         "groupId": {
@@ -234,6 +259,10 @@
           "maxLength": 120,
           "pattern": "^[a-z0-9._%+\\-]+@[a-z0-9.\\-]+\\.[a-z]{2,}$",
           "description": "Lowercase email address of the invited Google user."
+        },
+        "allowContributions": {
+          "type": "boolean",
+          "description": "Mirrors whether the group permits collaborative photo contributions."
         },
         "status": {
           "type": "string",
@@ -281,19 +310,19 @@
       "schema": {
         "$ref": "#/entities/PhotoOrnament"
       },
-      "description": "Private photo ornaments hung on the owner's 3D tree. Writable only by owner; readable by owner or accepted group viewers."
+      "description": "Private photo ornaments hung on the owner's 3D tree by year. Readable by owner or accepted viewers; creatable by owner or accepted collaborative contributors."
     },
     "/users/{userId}/viewers/{viewerUid}": {
       "schema": {
         "$ref": "#/entities/TreeViewerGrant"
       },
-      "description": "Explicit read-only viewer grants created atomically when an invited email accepts a group invite, revocable anytime by owner or viewer."
+      "description": "Explicit viewer/contributor grants created atomically when an invited email accepts a group invite, revocable or permission-toggled anytime by owner."
     },
     "/groups/{groupId}": {
       "schema": {
         "$ref": "#/entities/TreeGroup"
       },
-      "description": "Private invitation groups owned by individual users."
+      "description": "Private invitation groups owned by individual users, with optional collaborative tree contribution mode."
     },
     "/groupInvites/{inviteId}": {
       "schema": {

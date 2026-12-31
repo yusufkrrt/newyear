@@ -41,6 +41,7 @@ function mapInviteDoc(id: string, data: Record<string, unknown>): GroupInvite {
     inviterUid: String(data.inviterUid ?? ''),
     inviterName: String(data.inviterName ?? ''),
     inviteeEmail: String(data.inviteeEmail ?? ''),
+    allowContributions: data.allowContributions === true,
     status: (data.status as InviteStatus) ?? 'pending',
     acceptedByUid: String(data.acceptedByUid ?? ''),
     createdAtMs: createdTs,
@@ -62,6 +63,7 @@ export async function loadOwnedGroups(uid: string): Promise<TreeGroup[]> {
           ownerId: String(data.ownerId ?? uid),
           ownerName: String(data.ownerName ?? 'Kullanıcı'),
           name: String(data.name ?? 'Grubum'),
+          allowContributions: data.allowContributions === true,
           createdAtMs: createdTs,
         };
       })
@@ -75,6 +77,7 @@ export async function createPrivateGroup(
   uid: string,
   ownerName: string,
   rawGroupName: string,
+  allowContributions = false,
 ): Promise<TreeGroup> {
   const check = validateGroupName(rawGroupName);
   if (!check.valid) throw new Error(check.error);
@@ -89,6 +92,7 @@ export async function createPrivateGroup(
       ownerId: uid,
       ownerName: cleanOwnerName,
       name: cleanName,
+      allowContributions: Boolean(allowContributions),
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
@@ -101,8 +105,62 @@ export async function createPrivateGroup(
     ownerId: uid,
     ownerName: cleanOwnerName,
     name: cleanName,
+    allowContributions: Boolean(allowContributions),
     createdAtMs: Date.now(),
   };
+}
+
+/**
+ * Toggles collaborative photo contribution permission on an owned group
+ * and atomically synchronizes pending/accepted invites and active viewer grants.
+ */
+export async function toggleGroupContributions(
+  ownerUid: string,
+  groupId: string,
+  allowContributions: boolean,
+  allGroups: readonly TreeGroup[],
+  allSentInvites: readonly GroupInvite[],
+): Promise<void> {
+  const batch = writeBatch(db);
+  batch.update(doc(db, 'groups', groupId), {
+    allowContributions,
+    updatedAt: serverTimestamp(),
+  });
+
+  const groupInvites = allSentInvites.filter(
+    (inv) => inv.groupId === groupId && (inv.status === 'pending' || inv.status === 'accepted'),
+  );
+
+  const affectedViewerUids = new Set<string>();
+  for (const inv of groupInvites) {
+    batch.update(doc(db, 'groupInvites', inv.id), {
+      allowContributions,
+      updatedAt: serverTimestamp(),
+    });
+    if (inv.status === 'accepted' && inv.acceptedByUid) {
+      affectedViewerUids.add(inv.acceptedByUid);
+    }
+  }
+
+  for (const viewerUid of affectedViewerUids) {
+    // Check if the viewer still has another collaborative group from the same owner
+    const hasOtherCollaborativeGroup = allSentInvites.some((other) => {
+      if (other.groupId === groupId) return false;
+      if (other.status !== 'accepted' || other.acceptedByUid !== viewerUid) return false;
+      const otherGroup = allGroups.find((g) => g.id === other.groupId);
+      return otherGroup ? otherGroup.allowContributions : other.allowContributions;
+    });
+    const effectiveCanContribute = allowContributions || hasOtherCollaborativeGroup;
+    batch.update(doc(db, 'users', ownerUid, 'viewers', viewerUid), {
+      canContribute: effectiveCanContribute,
+    });
+  }
+
+  try {
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `groups/${groupId}`);
+  }
 }
 
 export async function loadSentInvites(uid: string): Promise<GroupInvite[]> {
@@ -160,6 +218,7 @@ export async function sendGroupEmailInvite(params: {
       inviterUid: params.uid,
       inviterName: cleanInviterName,
       inviteeEmail: normalizedEmail,
+      allowContributions: Boolean(params.group.allowContributions),
       status: 'pending',
       acceptedByUid: '',
       createdAt: serverTimestamp(),
@@ -176,6 +235,7 @@ export async function sendGroupEmailInvite(params: {
     inviterUid: params.uid,
     inviterName: cleanInviterName,
     inviteeEmail: normalizedEmail,
+    allowContributions: Boolean(params.group.allowContributions),
     status: 'pending',
     acceptedByUid: '',
     createdAtMs: Date.now(),
@@ -183,8 +243,8 @@ export async function sendGroupEmailInvite(params: {
 }
 
 /**
- * Atomically accepts a pending group invite AND creates the viewer grant
- * under /users/{inviterUid}/viewers/{viewerUid} so read-only access activates immediately.
+ * Atomically accepts a pending group invite AND creates the viewer/contributor grant
+ * under /users/{inviterUid}/viewers/{viewerUid}.
  */
 export async function acceptGroupInvite(viewerUid: string, invite: GroupInvite): Promise<void> {
   const batch = writeBatch(db);
@@ -202,6 +262,7 @@ export async function acceptGroupInvite(viewerUid: string, invite: GroupInvite):
     viewerUid,
     groupId: invite.groupId,
     invitationId: invite.id,
+    canContribute: Boolean(invite.allowContributions),
     createdAt: serverTimestamp(),
   });
 

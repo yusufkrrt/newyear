@@ -97,9 +97,24 @@ export async function ensureAndLoadUserTree(
   return newProfile;
 }
 
+export async function loadViewerCanContribute(
+  ownerUid: string,
+  viewerUid: string,
+): Promise<boolean> {
+  const path = `users/${ownerUid}/viewers/${viewerUid}`;
+  try {
+    const snap = await getDoc(doc(db, 'users', ownerUid, 'viewers', viewerUid));
+    if (!snap.exists()) return false;
+    return snap.data().canContribute === true;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, path);
+  }
+}
+
 export async function loadSharedOwnerTree(
   ownerUid: string,
-): Promise<{ profile: UserTreeProfile; ornaments: PhotoOrnament[] }> {
+  viewerUid?: string,
+): Promise<{ profile: UserTreeProfile; ornaments: PhotoOrnament[]; canContribute: boolean }> {
   const path = `users/${ownerUid}`;
   const ref = doc(db, 'users', ownerUid);
 
@@ -124,8 +139,11 @@ export async function loadSharedOwnerTree(
     starStyle: (data.starStyle as StarStyle) ?? DEFAULT_TREE_PROFILE_SETTINGS.starStyle,
   };
 
-  const ornaments = await loadUserOrnaments(ownerUid);
-  return { profile, ornaments };
+  const [ornaments, canContribute] = await Promise.all([
+    loadUserOrnaments(ownerUid),
+    viewerUid ? loadViewerCanContribute(ownerUid, viewerUid) : Promise.resolve(false),
+  ]);
+  return { profile, ornaments, canContribute };
 }
 
 export async function updateUserTreeSettings(
@@ -161,15 +179,24 @@ export async function loadUserOrnaments(ownerUid: string): Promise<PhotoOrnament
       collection(db, 'users', ownerUid, 'ornaments'),
       where('ownerId', '==', ownerUid),
       orderBy('createdAt', 'asc'),
-      limit(BLUEPRINT_LIMITS.MAX_ORNAMENTS_PER_TREE),
+      limit(200),
     );
     const snap = await getDocs(q);
     return snap.docs.map((d) => {
       const data = d.data();
       const createdTs = data.createdAt instanceof Timestamp ? data.createdAt.toMillis() : Date.now();
+      const parsedYear =
+        typeof data.year === 'number' && Number.isInteger(data.year) ? data.year : undefined;
       return {
         id: d.id,
         ownerId: String(data.ownerId ?? ownerUid),
+        contributorUid:
+          typeof data.contributorUid === 'string' && data.contributorUid.length > 0
+            ? data.contributorUid
+            : String(data.ownerId ?? ownerUid),
+        contributorName:
+          typeof data.contributorName === 'string' ? data.contributorName : undefined,
+        year: parsedYear,
         caption: String(data.caption ?? ''),
         imageDataUrl: String(data.imageDataUrl ?? ''),
         frameStyle: (data.frameStyle as FrameStyle) ?? 'gold',
@@ -185,17 +212,25 @@ export async function loadUserOrnaments(ownerUid: string): Promise<PhotoOrnament
 }
 
 export async function createPhotoOrnament(
-  uid: string,
+  treeOwnerUid: string,
   params: {
     caption: string;
     imageDataUrl: string;
     frameStyle: FrameStyle;
     slot: TreeSlot;
+    year: number;
+    contributorUid?: string;
+    contributorName?: string;
   },
 ): Promise<PhotoOrnament> {
   const cleanCaption = sanitizeCaption(params.caption);
+  const actualContributorUid = params.contributorUid || treeOwnerUid;
+  const cleanContributorName = (params.contributorName ?? '').trim().slice(0, BLUEPRINT_LIMITS.CONTRIBUTOR_NAME_MAX);
   const validation = validateNewOrnamentInput({
-    ownerId: uid,
+    ownerId: treeOwnerUid,
+    contributorUid: actualContributorUid,
+    contributorName: cleanContributorName,
+    year: params.year,
     caption: cleanCaption,
     imageDataUrl: params.imageDataUrl,
     frameStyle: params.frameStyle,
@@ -209,12 +244,15 @@ export async function createPhotoOrnament(
   }
 
   const ornamentId = generateOrnamentId();
-  const path = `users/${uid}/ornaments/${ornamentId}`;
-  const ref = doc(db, 'users', uid, 'ornaments', ornamentId);
+  const path = `users/${treeOwnerUid}/ornaments/${ornamentId}`;
+  const ref = doc(db, 'users', treeOwnerUid, 'ornaments', ornamentId);
 
   try {
     await setDoc(ref, {
-      ownerId: uid,
+      ownerId: treeOwnerUid,
+      contributorUid: actualContributorUid,
+      contributorName: cleanContributorName,
+      year: params.year,
       caption: cleanCaption,
       imageDataUrl: params.imageDataUrl,
       frameStyle: params.frameStyle,
@@ -230,7 +268,10 @@ export async function createPhotoOrnament(
 
   return {
     id: ornamentId,
-    ownerId: uid,
+    ownerId: treeOwnerUid,
+    contributorUid: actualContributorUid,
+    contributorName: cleanContributorName || undefined,
+    year: params.year,
     caption: cleanCaption,
     imageDataUrl: params.imageDataUrl,
     frameStyle: params.frameStyle,

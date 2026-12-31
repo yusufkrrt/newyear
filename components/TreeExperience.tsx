@@ -1,7 +1,13 @@
 'use client';
 
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Loader2 } from 'lucide-react';
+import {
+  canUserEditOrnament,
+  collectAvailableYears,
+  filterOrnamentsByYear,
+  getDefaultArchiveYear,
+} from '@/lib/archiveHelpers';
 import {
   buildGuestPreviewGroupsAndInvites,
   buildGuestPreviewOrnaments,
@@ -18,6 +24,7 @@ import {
   loadSentInvites,
   revokeGroupInvite,
   sendGroupEmailInvite,
+  toggleGroupContributions,
 } from '@/lib/groupStore';
 import {
   GroupInvite,
@@ -31,6 +38,7 @@ import {
   LightTheme,
   PhotoOrnament,
   sanitizeCaption,
+  sanitizeContributorName,
   sanitizeTreeName,
   SnowIntensity,
   StarStyle,
@@ -49,21 +57,24 @@ import {
   updateOrnamentDetails,
   updateUserTreeSettings,
 } from '@/lib/treeStore';
-import AddPhotoModal from './AddPhotoModal';
+import AddPhotoModal, { BatchPhotoUploadItem } from './AddPhotoModal';
 import AlbumView from './AlbumView';
 import { useFirebaseAuth } from './FirebaseProvider';
 import GalleryDrawer from './GalleryDrawer';
 import GitHubDeployModal from './GitHubDeployModal';
 import GroupsDrawer from './GroupsDrawer';
 import OrnamentDetailModal from './OrnamentDetailModal';
+import PostcardModal from './PostcardModal';
 import NewYearTreeCanvas, { CameraPreset } from './scene/NewYearTreeCanvas';
 import TopNavBar from './TopNavBar';
 import TreeControlDock from './TreeControlDock';
+import YearArchiveBar from './YearArchiveBar';
 
 interface SharedTreeView {
   ownerUid: string;
   ownerName: string;
   groupName: string;
+  canContribute: boolean;
   profile: UserTreeProfile;
   ornaments: PhotoOrnament[];
 }
@@ -81,6 +92,9 @@ export default function TreeExperience() {
   const [viewMode, setViewMode] = useState<AppViewMode>('tree');
   const [performancePreference, setPerformancePreference] =
     useState<PerformancePreference>('auto');
+
+  const [selectedYear, setSelectedYear] = useState<number>(() => getDefaultArchiveYear());
+  const [customYears, setCustomYears] = useState<number[]>([]);
 
   const [ownProfile, setOwnProfile] = useState<UserTreeProfile>({
     ownerId: 'guest_preview',
@@ -106,6 +120,11 @@ export default function TreeExperience() {
   const [groupsOpen, setGroupsOpen] = useState(false);
   const [githubOpen, setGithubOpen] = useState(false);
 
+  const [postcardOpen, setPostcardOpen] = useState(false);
+  const [postcardInitialOrnamentId, setPostcardInitialOrnamentId] = useState<string | null>(null);
+  const [postcardTreeSnapshot, setPostcardTreeSnapshot] = useState<string | null>(null);
+  const treeSnapshotCaptureRef = useRef<(() => string | null) | null>(null);
+
   const showToast = useCallback((message: string) => {
     setToast(message);
   }, []);
@@ -119,7 +138,7 @@ export default function TreeExperience() {
   const initGuestPreviewData = useCallback((demoCount?: number) => {
     setOwnProfile({
       ownerId: 'guest_preview',
-      treeName: 'Kış Anıları, 2026',
+      treeName: 'Kış Anıları',
       lightTheme: 'warm-gold',
       snowIntensity: 'gentle',
       starStyle: 'classic-gold',
@@ -130,6 +149,7 @@ export default function TreeExperience() {
     setSentInvites(seededGroups.sentInvites);
     setIncomingInvites(seededGroups.incomingInvites);
     setSharedView(null);
+    setSelectedYear(getDefaultArchiveYear());
   }, []);
 
   useEffect(() => {
@@ -139,7 +159,8 @@ export default function TreeExperience() {
     const shouldAutostart = params.get('autostart') === '1';
     const urlMode = params.get('mode');
     const demoCountParam = Number(params.get('demoCount') || '0');
-    const demoCount = Number.isFinite(demoCountParam) && demoCountParam > 4 ? demoCountParam : undefined;
+    const demoCount =
+      Number.isFinite(demoCountParam) && demoCountParam > 4 ? demoCountParam : undefined;
     const isNarrowMobile = window.innerWidth < 640 || window.innerHeight < 640;
 
     let savedMode: AppViewMode | null = null;
@@ -219,28 +240,95 @@ export default function TreeExperience() {
     };
   }, [user, showToast]);
 
+  const currentActorUid = user?.uid ?? (guestPreview ? 'guest_preview' : null);
+  const currentActorName = user?.displayName || user?.email?.split('@')[0] || 'Misafir Kullanıcı';
+
   const activeProfile = sharedView ? sharedView.profile : ownProfile;
-  const activeOrnaments = sharedView ? sharedView.ornaments : ownOrnaments;
+  const allActiveOrnaments = useMemo(
+    () => (sharedView ? sharedView.ornaments : ownOrnaments),
+    [sharedView, ownOrnaments],
+  );
   const isViewingSharedTree = sharedView !== null;
+  const canContributeToSharedTree = Boolean(sharedView?.canContribute);
+  const canAddPhotos = !isViewingSharedTree || canContributeToSharedTree;
   const isWorkspaceOpen = Boolean(user) || guestPreview;
 
-  const selectedOrnament = useMemo(
-    () => activeOrnaments.find((o) => o.id === selectedOrnamentId) ?? null,
-    [activeOrnaments, selectedOrnamentId],
+  const availableYears = useMemo(
+    () => collectAvailableYears(allActiveOrnaments, customYears, getDefaultArchiveYear()),
+    [allActiveOrnaments, customYears],
   );
+
+  const visibleOrnaments = useMemo(
+    () => filterOrnamentsByYear(allActiveOrnaments, selectedYear, getDefaultArchiveYear()),
+    [allActiveOrnaments, selectedYear],
+  );
+
+  const selectedOrnament = useMemo(
+    () => visibleOrnaments.find((o) => o.id === selectedOrnamentId) ?? null,
+    [visibleOrnaments, selectedOrnamentId],
+  );
+
+  const canEditSelectedOrnament = useMemo(() => {
+    if (!selectedOrnament || !isWorkspaceOpen) return false;
+    return canUserEditOrnament({
+      ornament: selectedOrnament,
+      currentUid: currentActorUid,
+      isViewingSharedTree,
+      canContributeToSharedTree,
+    });
+  }, [
+    selectedOrnament,
+    isWorkspaceOpen,
+    currentActorUid,
+    isViewingSharedTree,
+    canContributeToSharedTree,
+  ]);
 
   const pendingInviteCount = useMemo(
     () => incomingInvites.filter((inv) => inv.status === 'pending').length,
     [incomingInvites],
   );
 
-  const activeNavPanel: 'tree' | 'gallery' | 'groups' | 'github' = githubOpen
-    ? 'github'
-    : groupsOpen
-      ? 'groups'
-      : galleryOpen
-        ? 'gallery'
-        : 'tree';
+  const activeNavPanel: 'tree' | 'gallery' | 'groups' | 'github' | 'postcard' = postcardOpen
+    ? 'postcard'
+    : githubOpen
+      ? 'github'
+      : groupsOpen
+        ? 'groups'
+        : galleryOpen
+          ? 'gallery'
+          : 'tree';
+
+  const handleSelectYear = useCallback((year: number) => {
+    setSelectedYear(year);
+    setSelectedOrnamentId(null);
+    setFocusedOrnamentId(null);
+  }, []);
+
+  const handleAddYear = useCallback(
+    (year: number) => {
+      setCustomYears((prev) => (prev.includes(year) ? prev : [...prev, year]));
+      setSelectedYear(year);
+      setSelectedOrnamentId(null);
+      setFocusedOrnamentId(null);
+      showToast(`${year} arşivi açıldı.`);
+    },
+    [showToast],
+  );
+
+  const handleOpenPostcard = useCallback(
+    (ornament?: PhotoOrnament) => {
+      const snapshot = viewMode === 'tree' ? treeSnapshotCaptureRef.current?.() ?? null : null;
+      setPostcardTreeSnapshot(snapshot);
+      setPostcardInitialOrnamentId(ornament ? ornament.id : null);
+      setSelectedOrnamentId(null);
+      setGalleryOpen(false);
+      setGroupsOpen(false);
+      setGithubOpen(false);
+      setPostcardOpen(true);
+    },
+    [viewMode],
+  );
 
   const handleChangeViewMode = useCallback((nextMode: AppViewMode) => {
     setViewMode(nextMode);
@@ -318,6 +406,7 @@ export default function TreeExperience() {
 
   const handleRenameTree = useCallback(
     async (newName: string) => {
+      if (isViewingSharedTree) return;
       const clean = sanitizeTreeName(newName);
       setOwnProfile((prev) => ({ ...prev, treeName: clean }));
       if (user) {
@@ -325,66 +414,149 @@ export default function TreeExperience() {
       }
       showToast('Başlık güncellendi.');
     },
-    [user, showToast],
+    [isViewingSharedTree, user, showToast],
   );
 
-  const handleAddPhoto = useCallback(
-    async (payload: { imageDataUrl: string; caption: string; frameStyle: FrameStyle }) => {
-      const slot = findNextAvailableSlot(
-        ownOrnaments.map((o) => ({ tier: o.tier, angle: o.angle, heightRatio: o.heightRatio })),
-        ownOrnaments.length,
-      );
-
-      if (user) {
-        const created = await createPhotoOrnament(user.uid, { ...payload, slot });
-        setOwnOrnaments((prev) => [...prev, created]);
-        setFocusedOrnamentId(created.id);
-      } else {
-        const created: PhotoOrnament = {
-          id: `preview_${Date.now().toString(36)}`,
-          ownerId: 'guest_preview',
-          caption: sanitizeCaption(payload.caption),
-          imageDataUrl: payload.imageDataUrl,
-          frameStyle: payload.frameStyle,
-          tier: slot.tier,
-          angle: slot.angle,
-          heightRatio: slot.heightRatio,
-          createdAtMs: Date.now(),
-        };
-        setOwnOrnaments((prev) => [...prev, created]);
-        setFocusedOrnamentId(created.id);
+  const handleAddPhotosBatch = useCallback(
+    async (
+      items: BatchPhotoUploadItem[],
+      onProgress?: (completed: number, total: number) => void,
+    ) => {
+      if (items.length === 0) return;
+      if (isViewingSharedTree && !canContributeToSharedTree) {
+        throw new Error('Bu koleksiyon salt okunur.');
       }
+
+      const targetOwnerUid = sharedView ? sharedView.ownerUid : user?.uid ?? 'guest_preview';
+      const contributorUid = currentActorUid ?? targetOwnerUid;
+      const contributorName = sharedView
+        ? sanitizeContributorName(currentActorName)
+        : '';
+
+      const placedSlots = visibleOrnaments.map((o) => ({
+        tier: o.tier,
+        angle: o.angle,
+        heightRatio: o.heightRatio,
+      }));
+
+      const newlyCreated: PhotoOrnament[] = [];
+
+      for (let i = 0; i < items.length; i++) {
+        const item = items[i];
+        const slot = findNextAvailableSlot(placedSlots, placedSlots.length);
+        placedSlots.push(slot);
+
+        if (user) {
+          const created = await createPhotoOrnament(targetOwnerUid, {
+            caption: item.caption,
+            imageDataUrl: item.imageDataUrl,
+            frameStyle: item.frameStyle,
+            slot,
+            year: selectedYear,
+            contributorUid,
+            contributorName,
+          });
+          newlyCreated.push(created);
+        } else {
+          const created: PhotoOrnament = {
+            id: `preview_${Date.now().toString(36)}_${i}`,
+            ownerId: targetOwnerUid,
+            contributorUid,
+            contributorName: contributorName || undefined,
+            year: selectedYear,
+            caption: sanitizeCaption(item.caption),
+            imageDataUrl: item.imageDataUrl,
+            frameStyle: item.frameStyle,
+            tier: slot.tier,
+            angle: slot.angle,
+            heightRatio: slot.heightRatio,
+            createdAtMs: Date.now() + i,
+          };
+          newlyCreated.push(created);
+        }
+
+        onProgress?.(i + 1, items.length);
+      }
+
+      if (sharedView) {
+        setSharedView((prev) =>
+          prev ? { ...prev, ornaments: [...prev.ornaments, ...newlyCreated] } : null,
+        );
+      } else {
+        setOwnOrnaments((prev) => [...prev, ...newlyCreated]);
+      }
+
+      const lastAdded = newlyCreated[newlyCreated.length - 1];
+      if (lastAdded) {
+        setFocusedOrnamentId(lastAdded.id);
+      }
+
+      const countLabel = newlyCreated.length > 1 ? `${newlyCreated.length} fotoğraf` : 'Fotoğrafınız';
       showToast(
-        viewMode === 'album'
-          ? 'Fotoğrafınız çerçevesiyle albüme eklendi.'
-          : 'Fotoğrafınız 3D yılbaşı ağacına asıldı.',
+        sharedView
+          ? `${countLabel} ${sharedView.ownerName} ortak ağacına (${selectedYear}) eklendi.`
+          : viewMode === 'album'
+            ? `${countLabel} ${selectedYear} albümüne eklendi.`
+            : `${countLabel} ${selectedYear} ağacına asıldı.`,
       );
     },
-    [ownOrnaments, user, viewMode, showToast],
+    [
+      isViewingSharedTree,
+      canContributeToSharedTree,
+      sharedView,
+      user,
+      currentActorUid,
+      currentActorName,
+      visibleOrnaments,
+      selectedYear,
+      viewMode,
+      showToast,
+    ],
   );
 
   const handleUpdateOrnament = useCallback(
     async (ornamentId: string, details: { caption: string; frameStyle: FrameStyle }) => {
       const cleanCaption = sanitizeCaption(details.caption);
-      setOwnOrnaments((prev) =>
-        prev.map((o) =>
-          o.id === ornamentId ? { ...o, caption: cleanCaption, frameStyle: details.frameStyle } : o,
-        ),
-      );
+      const targetOwnerUid = sharedView ? sharedView.ownerUid : user?.uid ?? 'guest_preview';
+
+      if (sharedView) {
+        setSharedView((prev) =>
+          prev
+            ? {
+                ...prev,
+                ornaments: prev.ornaments.map((o) =>
+                  o.id === ornamentId
+                    ? { ...o, caption: cleanCaption, frameStyle: details.frameStyle }
+                    : o,
+                ),
+              }
+            : null,
+        );
+      } else {
+        setOwnOrnaments((prev) =>
+          prev.map((o) =>
+            o.id === ornamentId
+              ? { ...o, caption: cleanCaption, frameStyle: details.frameStyle }
+              : o,
+          ),
+        );
+      }
+
       if (user) {
-        await updateOrnamentDetails(user.uid, ornamentId, {
+        await updateOrnamentDetails(targetOwnerUid, ornamentId, {
           caption: cleanCaption,
           frameStyle: details.frameStyle,
         });
       }
       showToast('Çerçeve ve anı bilgileri kaydedildi.');
     },
-    [user, showToast],
+    [sharedView, user, showToast],
   );
 
   const handleRepositionOrnament = useCallback(
     async (ornamentId: string) => {
-      const others = ownOrnaments
+      if (isViewingSharedTree) return;
+      const others = visibleOrnaments
         .filter((o) => o.id !== ornamentId)
         .map((o) => ({ tier: o.tier, angle: o.angle, heightRatio: o.heightRatio }));
       const randomOffset = Math.floor(Math.random() * 36);
@@ -403,28 +575,38 @@ export default function TreeExperience() {
       }
       showToast('Fotoğraf yeni bir dala taşındı.');
     },
-    [ownOrnaments, user, showToast],
+    [isViewingSharedTree, visibleOrnaments, user, showToast],
   );
 
   const handleDeleteOrnament = useCallback(
     async (ornamentId: string) => {
-      setOwnOrnaments((prev) => prev.filter((o) => o.id !== ornamentId));
+      const targetOwnerUid = sharedView ? sharedView.ownerUid : user?.uid ?? 'guest_preview';
+      if (sharedView) {
+        setSharedView((prev) =>
+          prev
+            ? { ...prev, ornaments: prev.ornaments.filter((o) => o.id !== ornamentId) }
+            : null,
+        );
+      } else {
+        setOwnOrnaments((prev) => prev.filter((o) => o.id !== ornamentId));
+      }
       setSelectedOrnamentId(null);
       if (user) {
-        await deletePhotoOrnament(user.uid, ornamentId);
+        await deletePhotoOrnament(targetOwnerUid, ornamentId);
       }
       showToast('Fotoğraf kaldırıldı.');
     },
-    [user, showToast],
+    [sharedView, user, showToast],
   );
 
   const handleCreateGroup = useCallback(
-    async (groupName: string) => {
+    async (groupName: string, allowContributions: boolean) => {
       if (user) {
         const created = await createPrivateGroup(
           user.uid,
           user.displayName || user.email || 'Kullanıcı',
           groupName,
+          allowContributions,
         );
         setOwnedGroups((prev) => [created, ...prev]);
       } else {
@@ -433,12 +615,38 @@ export default function TreeExperience() {
           ownerId: 'guest_preview',
           ownerName: 'Misafir Kullanıcı',
           name: sanitizeGroupName(groupName),
+          allowContributions,
           createdAtMs: Date.now(),
         };
         setOwnedGroups((prev) => [created, ...prev]);
       }
     },
     [user],
+  );
+
+  const handleToggleGroupContributions = useCallback(
+    async (group: TreeGroup, allowContributions: boolean) => {
+      if (user) {
+        await toggleGroupContributions(
+          user.uid,
+          group.id,
+          allowContributions,
+          ownedGroups,
+          sentInvites,
+        );
+      }
+      setOwnedGroups((prev) =>
+        prev.map((g) => (g.id === group.id ? { ...g, allowContributions } : g)),
+      );
+      setSentInvites((prev) =>
+        prev.map((inv) =>
+          inv.groupId === group.id && (inv.status === 'pending' || inv.status === 'accepted')
+            ? { ...inv, allowContributions }
+            : inv,
+        ),
+      );
+    },
+    [user, ownedGroups, sentInvites],
   );
 
   const handleDeleteGroup = useCallback(
@@ -475,6 +683,7 @@ export default function TreeExperience() {
           inviterUid: 'guest_preview',
           inviterName: 'Misafir Kullanıcı',
           inviteeEmail: normalizeEmail(email),
+          allowContributions: group.allowContributions,
           status: 'pending',
           acceptedByUid: '',
           createdAtMs: Date.now(),
@@ -554,11 +763,12 @@ export default function TreeExperience() {
       setFocusedOrnamentId(null);
 
       if (user) {
-        const loaded = await loadSharedOwnerTree(invite.inviterUid);
+        const loaded = await loadSharedOwnerTree(invite.inviterUid, user.uid);
         setSharedView({
           ownerUid: invite.inviterUid,
           ownerName: invite.inviterName,
           groupName: invite.groupName,
+          canContribute: loaded.canContribute || invite.allowContributions,
           profile: loaded.profile,
           ornaments: loaded.ornaments,
         });
@@ -568,13 +778,19 @@ export default function TreeExperience() {
           ownerUid: invite.inviterUid,
           ownerName: invite.inviterName,
           groupName: invite.groupName,
+          canContribute: invite.allowContributions,
           profile: friendDemo.profile,
           ornaments: friendDemo.ornaments,
         });
       }
+      setSelectedYear(getDefaultArchiveYear());
       setCameraPreset('overview');
       setCameraPresetNonce((n) => n + 1);
-      showToast(`${invite.inviterName} kullanıcısının yılbaşı koleksiyonu açıldı.`);
+      showToast(
+        invite.allowContributions
+          ? `${invite.inviterName} ortak ağacı açıldı. Siz de fotoğraf ekleyebilirsiniz.`
+          : `${invite.inviterName} kullanıcısının yılbaşı koleksiyonu açıldı.`,
+      );
     },
     [user, showToast],
   );
@@ -586,6 +802,7 @@ export default function TreeExperience() {
     setGalleryOpen(false);
     setGroupsOpen(false);
     setGithubOpen(false);
+    setPostcardOpen(false);
     setCameraPreset('overview');
     setCameraPresetNonce((n) => n + 1);
   }, []);
@@ -594,6 +811,7 @@ export default function TreeExperience() {
     setSharedView(null);
     setGalleryOpen(false);
     setGroupsOpen(false);
+    setPostcardOpen(false);
     setSelectedOrnamentId(null);
     if (user) {
       await signOut();
@@ -622,11 +840,11 @@ export default function TreeExperience() {
         show3DCanvas ? 'bg-[#131110] text-[#f3eee4]' : 'bg-[#f4efe6] text-[#1b1815]'
       }`}
     >
-      {/* Main Experience Surface: 3D New Year Tree (unmounted when user chooses lightweight Album mode) */}
+      {/* Main Experience Surface: 3D New Year Tree */}
       {show3DCanvas ? (
         <div className="absolute inset-0">
           <NewYearTreeCanvas
-            ornaments={activeOrnaments}
+            ornaments={visibleOrnaments}
             lightTheme={activeProfile.lightTheme}
             snowIntensity={activeProfile.snowIntensity}
             starStyle={activeProfile.starStyle}
@@ -636,6 +854,7 @@ export default function TreeExperience() {
             focusedOrnamentId={focusedOrnamentId}
             selectedOrnamentId={selectedOrnamentId}
             performancePreference={performancePreference}
+            snapshotCaptureRef={treeSnapshotCaptureRef}
             onWebGLUnavailable={handleWebGLUnavailable}
             onSelectOrnament={(id) => {
               setSelectedOrnamentId(id);
@@ -646,16 +865,26 @@ export default function TreeExperience() {
       ) : (
         <AlbumView
           treeName={activeProfile.treeName}
-          ornaments={activeOrnaments}
+          ornaments={visibleOrnaments}
+          availableYears={availableYears}
+          selectedYear={selectedYear}
           readOnly={isViewingSharedTree}
+          canAddPhotos={canAddPhotos}
           isGuestPreview={guestPreview}
           sharedOwnerInfo={
             sharedView
-              ? { ownerName: sharedView.ownerName, groupName: sharedView.groupName }
+              ? {
+                  ownerName: sharedView.ownerName,
+                  groupName: sharedView.groupName,
+                  canContribute: sharedView.canContribute,
+                }
               : null
           }
+          onSelectYear={handleSelectYear}
+          onAddYear={handleAddYear}
           onSelectOrnament={(id) => setSelectedOrnamentId(id)}
           onOpenAddPhoto={() => setAddModalOpen(true)}
+          onOpenPostcard={() => handleOpenPostcard()}
           onRenameTree={handleRenameTree}
         />
       )}
@@ -665,8 +894,9 @@ export default function TreeExperience() {
         isAuthenticated={Boolean(user)}
         isGuestPreview={guestPreview}
         isViewingSharedTree={isViewingSharedTree}
+        canContributeToSharedTree={canContributeToSharedTree}
         viewMode={viewMode}
-        ornamentCount={activeOrnaments.length}
+        ornamentCount={visibleOrnaments.length}
         pendingInviteCount={pendingInviteCount}
         activePanel={activeNavPanel}
         onChangeViewMode={handleChangeViewMode}
@@ -674,16 +904,20 @@ export default function TreeExperience() {
         onOpenGallery={() => {
           setGroupsOpen(false);
           setGithubOpen(false);
+          setPostcardOpen(false);
           setGalleryOpen(true);
         }}
         onOpenGroups={() => {
           setGalleryOpen(false);
           setGithubOpen(false);
+          setPostcardOpen(false);
           setGroupsOpen(true);
         }}
+        onOpenPostcard={() => handleOpenPostcard()}
         onOpenGitHub={() => {
           setGalleryOpen(false);
           setGroupsOpen(false);
+          setPostcardOpen(false);
           setGithubOpen(true);
         }}
         onOpenAddPhoto={() => setAddModalOpen(true)}
@@ -691,7 +925,7 @@ export default function TreeExperience() {
         onSignOut={() => void handleSignOutOrExit()}
       />
 
-      {/* Unboxed Editorial Landing Overlay — floats directly on a subtle dark vignette */}
+      {/* Unboxed Editorial Landing Overlay */}
       {!isWorkspaceOpen && (
         <section className="pointer-events-none fixed inset-0 z-20 flex items-end justify-start sm:items-center">
           <div
@@ -701,13 +935,13 @@ export default function TreeExperience() {
 
           <div className="pointer-events-auto relative max-w-lg px-6 pb-9 pt-20 sm:px-14 sm:pb-0 sm:pt-0">
             <p className="font-serif text-base italic text-[#c4b49a] sm:text-lg">
-              Kış 2026 — Kişisel Hatıra Arşivi
+              Kış Arşivi — Yıllık Hatıra Koleksiyonu
             </p>
             <h1 className="mt-2 font-serif text-4xl font-normal leading-[1.08] tracking-tight text-[#f6f1e8] sm:text-6xl">
               Anılarınızı çam ağacına asın, ya da kış albümünde saklayın.
             </h1>
             <p className="mt-4 max-w-md text-sm leading-relaxed text-[#bdb4a7]">
-              Google hesabınızla kendi 3D yılbaşı ağacınızı veya sade fotoğraf albümünüzü hazırlayın. Koleksiyonunuz varsayılan olarak tamamen size gizlidir; yalnızca e-posta ile davet edip onaylayan yakınlarınız görebilir.
+              Her yıl için ayrı 3D yılbaşı ağacı veya sade fotoğraf albümü hazırlayın. İsterseniz ailenizle ortak ağaç süsleyin ve anılarınızı yılbaşı kartpostalı olarak indirin.
             </p>
 
             {authError && (
@@ -757,23 +991,44 @@ export default function TreeExperience() {
         </section>
       )}
 
-      {/* Workspace quiet top-left unboxed editorial title (3D Tree mode only) */}
+      {/* Workspace quiet top-left unboxed editorial title & Year Switcher (3D Tree mode only) */}
       {isWorkspaceOpen && viewMode === 'tree' && (
-        <div className="pointer-events-none fixed left-3.5 top-16 z-20 max-w-[160px] sm:left-8 sm:top-20 sm:max-w-xs">
+        <div className="pointer-events-none fixed left-3.5 top-16 z-20 max-w-[165px] sm:left-8 sm:top-20 sm:max-w-xs">
           <h1 className="font-serif text-xl font-normal leading-tight tracking-tight text-[#f5f0e7] sm:text-3xl">
             {activeProfile.treeName}
           </h1>
-          <p className="mt-0.5 hidden text-xs text-[#a89f92] sm:block">
+          <div className="mt-1.5">
+            <YearArchiveBar
+              years={availableYears}
+              selectedYear={selectedYear}
+              allowAddYear={canAddPhotos}
+              tone="dark"
+              onSelectYear={handleSelectYear}
+              onAddYear={handleAddYear}
+            />
+          </div>
+          <p className="mt-1 hidden text-xs text-[#a89f92] sm:block">
             {isViewingSharedTree && sharedView
-              ? `${sharedView.ownerName} · ${sharedView.groupName} (Salt okunur)`
+              ? sharedView.canContribute
+                ? `${sharedView.ownerName} · ${sharedView.groupName} (Ortak ağaç · Fotoğraf ekleyebilirsiniz)`
+                : `${sharedView.ownerName} · ${sharedView.groupName} (Salt okunur)`
               : guestPreview
                 ? 'Önizleme modu · Fotoğraflara tıklayıp çerçevesiyle inceleyin'
                 : 'Yalnızca size ve onaylı grup davetlilerinize görünür'}
           </p>
           {isViewingSharedTree && sharedView && (
-            <p className="mt-0.5 text-[11px] leading-snug text-[#a89f92] sm:hidden">
-              {sharedView.ownerName} · Salt okunur
-            </p>
+            <div className="pointer-events-auto mt-1 flex items-center gap-2 text-[11px] leading-snug text-[#a89f92] sm:hidden">
+              <span>{sharedView.canContribute ? 'Ortak ağaç' : 'Salt okunur'}</span>
+              {sharedView.canContribute && (
+                <button
+                  type="button"
+                  onClick={handleGoToOwnTree}
+                  className="border-b border-[#ebe4d6]/35 text-[#f0eae0]"
+                >
+                  Ağacıma dön
+                </button>
+              )}
+            </div>
           )}
         </div>
       )}
@@ -825,29 +1080,50 @@ export default function TreeExperience() {
 
       {/* Modals & Drawers */}
       <AddPhotoModal
-        open={addModalOpen && !isViewingSharedTree}
-        ornamentCount={ownOrnaments.length}
+        open={addModalOpen && canAddPhotos}
+        ornamentCount={visibleOrnaments.length}
+        selectedYear={selectedYear}
         viewMode={viewMode}
+        sharedTreeLabel={
+          sharedView ? `${sharedView.ownerName} · ${sharedView.groupName}` : null
+        }
         onClose={() => setAddModalOpen(false)}
-        onSave={handleAddPhoto}
+        onSaveBatch={handleAddPhotosBatch}
       />
 
       <OrnamentDetailModal
         ornament={selectedOrnament}
-        readOnly={isViewingSharedTree || !isWorkspaceOpen}
-        showMoveBranch={viewMode === 'tree'}
+        ornaments={visibleOrnaments}
+        canEdit={canEditSelectedOrnament}
+        canReposition={viewMode === 'tree' && !isViewingSharedTree}
         ownerDisplayName={sharedView?.ownerName}
         onClose={() => setSelectedOrnamentId(null)}
+        onNavigate={(nextId) => {
+          setSelectedOrnamentId(nextId);
+          setFocusedOrnamentId(nextId);
+        }}
+        onOpenPostcard={(orn) => handleOpenPostcard(orn)}
         onUpdate={handleUpdateOrnament}
         onReposition={handleRepositionOrnament}
         onDelete={handleDeleteOrnament}
       />
 
+      <PostcardModal
+        open={postcardOpen}
+        year={selectedYear}
+        treeName={activeProfile.treeName}
+        ornaments={visibleOrnaments}
+        initialOrnamentId={postcardInitialOrnamentId}
+        treeSnapshotUrl={postcardTreeSnapshot}
+        defaultSignature={user?.displayName || ''}
+        onClose={() => setPostcardOpen(false)}
+      />
+
       <GalleryDrawer
         open={galleryOpen}
-        treeName={activeProfile.treeName}
-        ornaments={activeOrnaments}
-        readOnly={isViewingSharedTree}
+        treeName={`${activeProfile.treeName} (${selectedYear})`}
+        ornaments={visibleOrnaments}
+        readOnly={!canAddPhotos}
         onClose={() => setGalleryOpen(false)}
         onSelectOrnament={(id) => {
           setSelectedOrnamentId(id);
@@ -866,6 +1142,7 @@ export default function TreeExperience() {
         viewingSharedOwnerUid={sharedView?.ownerUid ?? null}
         onClose={() => setGroupsOpen(false)}
         onCreateGroup={handleCreateGroup}
+        onToggleGroupContributions={handleToggleGroupContributions}
         onDeleteGroup={handleDeleteGroup}
         onSendInvite={handleSendInvite}
         onRevokeInvite={handleRevokeInvite}
